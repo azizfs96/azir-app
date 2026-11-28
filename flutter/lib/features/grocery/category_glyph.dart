@@ -62,3 +62,48 @@ String? categoryImageAsset(String name) {
   }
   return key == null ? null : 'assets/images/categories/$key.jpg';
 }
+
+/// The fixed product photo bundled with the app for common produce (the
+/// owner's Figma design ships these; the same in every store), or null when
+/// the product is not one of them. Used only when the merchant uploaded no
+/// photo of their own.
+///
+/// Files live in `assets/images/products/`.
+String? productImageAsset(String name) {
+  final n = name.toLowerCase();
+  bool has(List<String> words) => words.any(n.contains);
+
+  String? key;
+  if (has(['تفاح', 'apple'])) {
+    key = 'apple_red';
+  } else if (has(['أفوكادو', 'افوكادو', 'avocado'])) {
+    key = 'avocado';
+  } else if (has(['فراولة', 'فراوله', 'strawberr'])) {
+    key = 'strawberries';
+  } else if (has(['عنب', 'grape'])) {
+    key = 'grapes_green';
+  } else if (has(['برتقال', 'orange'])) {
+    key = 'orange';
+  } else if (has(['موز', 'banana'])) {
+    key = 'banana';
+  } else if (has(['أناناس', 'اناناس', 'pineapple'])) {
+    key = 'pineapple';
+  } else if (has(['بطيخ', 'watermelon'])) {
+    key = 'watermelon';
+  } else if (has(['مانجو', 'مانجا', 'mango'])) {
+    key = 'mango';
+  } else if (has(['تمر', 'تمور', 'date'])) {
+    key = 'dates';
+  } else if (has(['رمان', 'pomegranate'])) {
+    key = 'pomegranate';
+  } else if (has(['كيوي', 'kiwi'])) {
+    key = 'kiwi';
+  } else if (has(['توت أزرق', 'توت ازرق', 'بلوبيري', 'blueberr'])) {
+    key = 'blueberries';
+  } else if (has(['ليمون', 'lemon'])) {
+    key = 'lemon';
+  } else if (has(['كمثرى', 'كمثري', 'إجاص', 'اجاص', 'pear'])) {
+    key = 'pear';
+  }
+  return key == null ? null : 'assets/images/products/$key.jpg';
+}

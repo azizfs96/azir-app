@@ -9,6 +9,7 @@ import '../menu/cart_controller.dart';
 import '../menu/item_sheet.dart';
 import '../stores/domain/menu.dart';
 import '../stores/presentation/store_avatar.dart';
+import 'category_glyph.dart';
 import 'grocery_theme.dart';
 
 /// Which of the design's two product cards to draw.
@@ -92,6 +93,13 @@ class GroceryProductCard extends ConsumerWidget {
     final imageRadius = _minimal ? Gr.rCardMinimal : Gr.rCardCompact;
     final textPad = _minimal ? 4.0 : 2.0;
 
+    // No merchant photo → the app's fixed photo for common produce → emoji.
+    final fixed = item.image == null ? productImageAsset(item.name) : null;
+    final Widget glyph = Center(child: Text(fallbackGlyph, style: TextStyle(fontSize: _minimal ? 64 : 44)));
+    final Widget fallback = fixed == null
+        ? glyph
+        : Image.asset(fixed, fit: BoxFit.cover, errorBuilder: (_, _, _) => glyph);
+
     Widget image(double? height) => Container(
           height: height,
           decoration: BoxDecoration(
@@ -116,9 +124,7 @@ class GroceryProductCard extends ConsumerWidget {
                   url: logoUrlOf(item.image),
                   fit: BoxFit.cover,
                   placeholderColor: Gr.surface,
-                  error: Center(
-                    child: Text(fallbackGlyph, style: TextStyle(fontSize: _minimal ? 64 : 44)),
-                  ),
+                  error: fallback,
                 ),
               ),
               if (!orderable)

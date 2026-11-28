@@ -115,6 +115,8 @@ flutter:
     - assets/icons/grocery/
     # Fixed category photos from the same design (one per standard category).
     - assets/images/categories/
+    # Fixed product photos for common produce, also from the design.
+    - assets/images/products/
 
   # To add assets to your application, add an assets section, like this:
   # assets:
