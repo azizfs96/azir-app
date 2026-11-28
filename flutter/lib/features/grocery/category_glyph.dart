@@ -27,3 +27,38 @@ String categoryGlyph(String name) {
   if (has(['حيوانات', 'pet'])) return '🐾';
   return '🛒';
 }
+
+/// The fixed category photo bundled with the app (the owner's Figma design
+/// ships one photo per standard grocery category, the same in every store),
+/// or null when the category has no standard photo — the emoji then stands in.
+///
+/// Files live in `assets/images/categories/` and were exported from the
+/// design's "Category Card" fills.
+String? categoryImageAsset(String name) {
+  final n = name.toLowerCase();
+  bool has(List<String> words) => words.any(n.contains);
+
+  String? key;
+  if (has(['خضار', 'خضر', 'veget', 'produce'])) {
+    key = 'vegetables';
+  } else if (has(['فواكه', 'فاكهة', 'fruit'])) {
+    key = 'fruits';
+  } else if (has(['ألبان', 'البان', 'حليب', 'جبن', 'بيض', 'dairy', 'milk', 'cheese', 'egg'])) {
+    key = 'dairy';
+  } else if (has(['مخبوز', 'خبز', 'معجنات', 'bakery', 'bread', 'pastr'])) {
+    key = 'bakery';
+  } else if (has(['سناك', 'شيبس', 'مقرمشات', 'بسكويت', 'حلويات', 'حلوى', 'شوكولا', 'snack', 'chips', 'sweet', 'candy', 'chocolate'])) {
+    key = 'snacks';
+  } else if (has(['مشروب', 'عصير', 'ماء', 'مياه', 'غازي', 'drink', 'beverage', 'juice', 'water', 'soda'])) {
+    key = 'drinks';
+  } else if (has(['منظف', 'منزل', 'تنظيف', 'household', 'clean', 'home'])) {
+    key = 'cleaning';
+  } else if (has(['لحوم', 'لحم', 'دجاج', 'دواجن', 'meat', 'chicken', 'poultry', 'butcher'])) {
+    key = 'meat';
+  } else if (has(['سمك', 'أسماك', 'بحرية', 'fish', 'seafood'])) {
+    key = 'seafood';
+  } else if (has(['مجمد', 'ثلج', 'frozen', 'ice'])) {
+    key = 'frozen';
+  }
+  return key == null ? null : 'assets/images/categories/$key.jpg';
+}

@@ -171,8 +171,9 @@ class GrCategoryTile extends StatelessWidget {
   }
 }
 
-/// The category's photo filling its tile, or its emoji on white until the
-/// merchant uploads one.
+/// The category's photo filling its tile: the merchant's upload if any, else
+/// the app's fixed photo for that standard category (same in every store),
+/// else its emoji on white.
 class GrCategoryPhoto extends StatelessWidget {
   const GrCategoryPhoto({super.key, required this.category, required this.glyphSize});
 
@@ -182,8 +183,12 @@ class GrCategoryPhoto extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final glyph = Center(child: Text(categoryGlyph(category.name), style: TextStyle(fontSize: glyphSize, height: 1)));
-    if (category.image == null) return glyph;
-    return AppImage(url: logoUrlOf(category.image), fit: BoxFit.cover, placeholderColor: Gr.surface, error: glyph);
+    final fixed = categoryImageAsset(category.name);
+    final fallback = fixed == null
+        ? glyph
+        : Image.asset(fixed, fit: BoxFit.cover, errorBuilder: (_, _, _) => glyph);
+    if (category.image == null) return fallback;
+    return AppImage(url: logoUrlOf(category.image), fit: BoxFit.cover, placeholderColor: Gr.surface, error: fallback);
   }
 }
 

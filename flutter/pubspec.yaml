@@ -113,6 +113,8 @@ flutter:
   assets:
     # Icons exported from the supermarket Figma design (stroke icons, 14–24pt).
     - assets/icons/grocery/
+    # Fixed category photos from the same design (one per standard category).
+    - assets/images/categories/
 
   # To add assets to your application, add an assets section, like this:
   # assets:
