@@ -1,0 +1,184 @@
+<?php
+
+namespace App\Domain\SmartList;
+
+/**
+ * A dictionary-free fallback for when the language model is not configured
+ * or not answering: split the list on separators and conjunctions, pull the
+ * quantity, pack unit and size out of each piece, and leave the rest as the
+ * product name. Cruder than the model (it does not know brands or flavours)
+ * but it keeps the feature working.
+ */
+final class HeuristicListParser
+{
+    private const NUMBER_WORDS = [
+        'واحد' => 1, 'واحده' => 1, 'اثنين' => 2, 'اثنان' => 2, 'ثنتين' => 2, 'ثلاث' => 3, 'ثلاثه' => 3, 'اربع' => 4, 'اربعه' => 4, 'خمس' => 5, 'خمسه' => 5,
+        'ست' => 6, 'سته' => 6, 'سبع' => 7, 'سبعه' => 7, 'ثمان' => 8, 'ثمانيه' => 8, 'تسع' => 9, 'تسعه' => 9, 'عشر' => 10, 'عشره' => 10, 'دزينه' => 12,
+        'one' => 1, 'two' => 2, 'three' => 3, 'four' => 4, 'five' => 5, 'six' => 6, 'seven' => 7, 'eight' => 8, 'nine' => 9, 'ten' => 10, 'dozen' => 12,
+    ];
+
+    /** Dual forms: "كرتونين" = 2 cartons. token → [count, unit]. */
+    private const DUALS = [
+        'كرتونين' => [2, 'carton'], 'علبتين' => [2, 'can'], 'حبتين' => [2, 'piece'], 'كيسين' => [2, 'bag'], 'قطعتين' => [2, 'piece'],
+        'كيلوين' => [2, 'kg'], 'لترين' => [2, 'l'], 'باكيتين' => [2, 'pack'], 'عبوتين' => [2, 'pack'], 'دزينتين' => [24, 'piece'],
+    ];
+
+    private const PACK_UNITS = [
+        'كرتون' => 'carton', 'كراتين' => 'carton', 'علبه' => 'can', 'علب' => 'can', 'حبه' => 'piece', 'حبات' => 'piece', 'كيس' => 'bag', 'اكياس' => 'bag',
+        'قطعه' => 'piece', 'قطع' => 'piece', 'باكيت' => 'pack', 'باكت' => 'pack', 'عبوه' => 'pack', 'عبوات' => 'pack', 'قاروره' => 'bottle', 'قواير' => 'bottle',
+        'carton' => 'carton', 'cartons' => 'carton', 'can' => 'can', 'cans' => 'can', 'piece' => 'piece', 'pieces' => 'piece', 'pcs' => 'piece', 'bag' => 'bag', 'bags' => 'bag',
+        'box' => 'box', 'boxes' => 'box', 'bottle' => 'bottle', 'bottles' => 'bottle', 'pack' => 'pack', 'packs' => 'pack', 'packet' => 'pack',
+    ];
+
+    private const MEASURE_UNITS = [
+        'كيلو' => 'kg', 'كجم' => 'kg', 'كغ' => 'kg', 'كغم' => 'kg', 'kg' => 'kg', 'kilo' => 'kg', 'kilos' => 'kg',
+        'جم' => 'g', 'جرام' => 'g', 'غرام' => 'g', 'غم' => 'g', 'غ' => 'g', 'g' => 'g', 'gm' => 'g', 'gr' => 'g', 'gram' => 'g', 'grams' => 'g',
+        'لتر' => 'l', 'ليتر' => 'l', 'l' => 'l', 'ltr' => 'l', 'liter' => 'l', 'litre' => 'l', 'liters' => 'l', 'litres' => 'l',
+        'مل' => 'ml', 'ملل' => 'ml', 'ملي' => 'ml', 'ml' => 'ml',
+    ];
+
+    private const SIZE_WORDS = [
+        'كبير' => 'large', 'كبيره' => 'large', 'عائلي' => 'large', 'عائليه' => 'large', 'جامبو' => 'large', 'large' => 'large', 'big' => 'large', 'family' => 'large', 'jumbo' => 'large',
+        'صغير' => 'small', 'صغيره' => 'small', 'ميني' => 'small', 'small' => 'small', 'mini' => 'small',
+    ];
+
+    /** @return RequestedItem[] */
+    public function parse(string $text): array
+    {
+        $items = [];
+        foreach ($this->split($text) as $piece) {
+            $item = $this->piece($piece);
+            if ($item !== null) {
+                $items[] = $item;
+            }
+        }
+
+        return $items;
+    }
+
+    /** @return string[] */
+    private function split(string $text): array
+    {
+        $hasSeparators = (bool) preg_match('/[\n\r;؛,،]|\s+و\s+|\s+and\s+/u', $text);
+        $parts = preg_split('/[\n\r;؛,،]+|\s+و(?=\s)|\s+and\s+|\s+\+\s+|\s+-\s+/u', $text) ?: [];
+        $out = [];
+        foreach ($parts as $p) {
+            $p = trim($p, " \t.-•*·");
+            if ($p === '') {
+                continue;
+            }
+            // "حليب وخبز وبيض" — a one-line list glued with و. Only when there are no
+            // real separators, so product names like "بسكويت وافل" stay whole.
+            $sub = $hasSeparators ? [$p] : (preg_split('/\s+(?=و\p{L}{2,})/u', $p) ?: [$p]);
+            foreach ($sub as $s) {
+                $s = trim($s);
+                if ($s !== '') {
+                    $out[] = $s;
+                }
+            }
+        }
+
+        return $out;
+    }
+
+    private function piece(string $piece): ?RequestedItem
+    {
+        $tokens = ArabicText::tokens($piece, dropStopwords: false);
+        $quantity = null;
+        $unit = null;
+        $size = null;
+        $nameTokens = [];
+        $n = count($tokens);
+        $seenName = false;
+
+        for ($i = 0; $i < $n; $i++) {
+            $t = $tokens[$i];
+            if (isset(self::DUALS[$t])) {
+                [$quantity, $unit] = self::DUALS[$t];
+                continue;
+            }
+            if (in_array($t, ArabicText::STOPWORDS, true) && ! isset(self::PACK_UNITS[$t])) {
+                continue;
+            }
+            if (isset(self::SIZE_WORDS[$t])) {
+                $size ??= self::SIZE_WORDS[$t];
+                continue;
+            }
+            if ($t === 'حجم' || $t === 'size') {
+                continue;
+            }
+            $number = ArabicText::isNumber($t) ? (float) $t : (self::NUMBER_WORDS[$t] ?? null);
+            if ($number !== null) {
+                $next = $tokens[$i + 1] ?? null;
+                if ($next !== null && isset(self::MEASURE_UNITS[$next])) {
+                    $measure = self::MEASURE_UNITS[$next];
+                    // "رز 5 كيلو" (after the name) is a pack size; "2 كيلو موز" (before) is how much to buy.
+                    if ($seenName) {
+                        $size = rtrim(rtrim(number_format($number, 2, '.', ''), '0'), '.').' '.$measure;
+                    } else {
+                        $quantity = max(1, (int) round($number));
+                        $unit = $measure;
+                    }
+                    $i++;
+                    continue;
+                }
+                if ($next !== null && isset(self::PACK_UNITS[$next])) {
+                    $quantity = max(1, (int) round($number));
+                    $unit = self::PACK_UNITS[$next];
+                    $i++;
+                    continue;
+                }
+                if ($quantity === null && ! $seenName) {
+                    $quantity = max(1, (int) round($number));
+                    continue;
+                }
+                // A bare trailing number ("بيض 30") is most likely a pack count.
+                if ($seenName && $size === null) {
+                    $size = (int) $number.' pcs';
+                }
+                continue;
+            }
+            if (isset(self::PACK_UNITS[$t])) {
+                $unit ??= self::PACK_UNITS[$t];
+                continue;
+            }
+            if (isset(self::MEASURE_UNITS[$t])) {
+                // "كيلو موز" with no number = one kilo.
+                if (! $seenName && $quantity === null) {
+                    $quantity = 1;
+                    $unit = self::MEASURE_UNITS[$t];
+                }
+                continue;
+            }
+            $nameTokens[] = $t;
+            $seenName = true;
+        }
+
+        if ($nameTokens === []) {
+            return null;
+        }
+
+        return new RequestedItem(
+            text: mb_substr(trim($piece), 0, 160),
+            name: implode(' ', $nameTokens),
+            brand: null,
+            size: $size,
+            quantity: $quantity ?? 1,
+            unit: $unit,
+            keywords: $this->keywords($nameTokens),
+        );
+    }
+
+    /** @return string[] */
+    private function keywords(array $nameTokens): array
+    {
+        $out = [];
+        foreach ($nameTokens as $t) {
+            foreach (ArabicText::SYNONYMS[$t] ?? [] as $syn) {
+                $out[] = $syn;
+            }
+        }
+
+        return array_values(array_unique($out));
+    }
+}

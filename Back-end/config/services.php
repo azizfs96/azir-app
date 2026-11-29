@@ -40,6 +40,19 @@ return [
      * a service-account JSON and sends over the FCM HTTP v1 API. project_id is
      * read from the JSON when not set here, so one file is the whole config.
      */
+    /*
+     * OpenAI — the AI shopping list (structured extraction only). The key
+     * lives in .env and is read nowhere else. Prices are USD per million
+     * tokens and only feed the usage log's cost estimate.
+     */
+    'openai' => [
+        'key' => env('OPENAI_API_KEY'),
+        'model' => env('OPENAI_MODEL', 'gpt-4.1-mini'),
+        'timeout' => (int) env('OPENAI_TIMEOUT', 20),
+        'price_in' => (float) env('OPENAI_PRICE_IN_PER_M', 0.40),
+        'price_out' => (float) env('OPENAI_PRICE_OUT_PER_M', 1.60),
+    ],
+
     'fcm' => [
         'credentials' => env('FCM_CREDENTIALS', storage_path('app/firebase/service-account.json')),
         'project_id' => env('FCM_PROJECT_ID'),

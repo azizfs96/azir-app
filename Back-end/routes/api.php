@@ -81,6 +81,11 @@ Route::middleware('throttle:60,1')->group(function (): void {
     Route::get('/stores/{token}/services', [StoreController::class, 'services']);
     Route::get('/stores/{token}/availability', [AvailabilityController::class, 'index']);
 
+    // Supermarket AI shopping list: one model call per list, matched against
+    // the store's own products. Tighter limit — it costs money per call.
+    Route::post('/stores/{token}/smart-list', \App\Http\Controllers\Api\V1\PublicApi\SmartListController::class)
+        ->middleware('throttle:smart-list');
+
     // Deferred deep linking — surviving the App Store round trip (§7).
     Route::post('/deep-link/record', [DeepLinkController::class, 'record']);
     Route::post('/deep-link/claim', [DeepLinkController::class, 'claim']);

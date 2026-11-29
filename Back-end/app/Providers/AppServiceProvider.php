@@ -11,6 +11,10 @@ use App\Domain\Notification\Channels\InAppChannel;
 use App\Domain\Notification\Fcm\FcmClient;
 use App\Domain\Notification\NotificationDispatcher;
 use App\Domain\Ordering\Events\OrderStatusChanged;
+use App\Domain\SmartList\OpenAiListInterpreter;
+use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\RateLimiter;
 use App\Listeners\SendBookingNotification;
 use App\Listeners\SendOrderNotification;
 use App\Models\Booking;
@@ -68,6 +72,11 @@ class AppServiceProvider extends ServiceProvider
             new InAppChannel,
             new FcmPushChannel($app->make(FcmClient::class)),
         ]));
+
+        // The AI shopping list's language model. Key only ever read from config/env.
+        $this->app->singleton(OpenAiListInterpreter::class, fn () => new OpenAiListInterpreter(
+            (array) config('services.openai', []),
+        ));
     }
 
     public function boot(): void
@@ -78,6 +87,18 @@ class AppServiceProvider extends ServiceProvider
          * of very subtle scheduling bugs (ARCHITECTURE.md §6).
          */
         Date::use(\Carbon\CarbonImmutable::class);
+
+        /*
+         * The AI shopping list is public (browsing needs no sign-in) and each
+         * call can cost a model request, so it is capped per IP: a shopper
+         * retyping a list a few times is fine, a script is not.
+         */
+        RateLimiter::for('smart-list', fn (Request $request) => [
+            Limit::perMinute(6)->by('smart-list:m:'.$request->ip())
+                ->response(fn () => response()->json(['message' => __('errors.too_many_requests'), 'error_code' => 'TOO_MANY_REQUESTS'], 429)),
+            Limit::perHour(60)->by('smart-list:h:'.$request->ip())
+                ->response(fn () => response()->json(['message' => __('errors.too_many_requests'), 'error_code' => 'TOO_MANY_REQUESTS'], 429)),
+        ]);
 
         /*
          * Fail loudly in development:

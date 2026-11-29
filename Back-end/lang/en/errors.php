@@ -28,6 +28,14 @@ return [
     'otp_expired' => 'That code has expired. Please request a new one.',
     'otp_throttled' => 'Too many attempts. Please try again shortly.',
     'fulfillment_unavailable' => 'That order method is currently unavailable.',
+
+    // Smart shopping list
+    'smart_list_empty' => 'We could not recognise any product in the list. Write the products separated by commas, e.g. milk, bread, eggs.',
+    'smart_list_too_long' => 'The list is too long. The maximum is 50 products at a time.',
+    'smart_list_unavailable' => 'The smart list is available for supermarkets only.',
+    'smart_list_ai_unavailable' => 'The list service is unavailable right now. Please try again shortly.',
+    'smart_list_fallback' => 'The list was read in simplified mode; please review the results carefully.',
+    'too_many_requests' => 'Too many requests in a short time. Please try again shortly.',
     'branch_not_found' => 'That branch does not belong to this store. Please choose a branch again.',
     'order_store_closed' => 'The store is closed right now. You can order during opening hours.',
     'order_below_min_order' => 'The amount is below the delivery minimum.',

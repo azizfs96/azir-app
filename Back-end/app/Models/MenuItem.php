@@ -51,6 +51,12 @@ class MenuItem extends Model
         return $this->belongsTo(MenuCategory::class, 'menu_category_id');
     }
 
+    /** The shared-library product this was copied from, if any (brand, barcode). */
+    public function catalogProduct(): BelongsTo
+    {
+        return $this->belongsTo(CatalogProduct::class);
+    }
+
     public function optionGroups(): HasMany
     {
         return $this->hasMany(MenuOptionGroup::class)->orderBy('sort_order')->orderBy('id');
