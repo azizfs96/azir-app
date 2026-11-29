@@ -15,6 +15,7 @@ import '../../features/menu/orders_screen.dart';
 import '../../features/menu/invoice_screen.dart';
 import '../../features/menu/addresses_screen.dart';
 import '../../features/menu/profile_screen.dart';
+import '../../features/grocery/smart_list_screen.dart';
 import '../../features/menu/menu_search_screen.dart';
 import '../../features/menu/cars_screen.dart';
 import '../../features/menu/map_picker_screen.dart';
@@ -99,6 +100,13 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           GoRoute(
             path: 'search',
             builder: (context, state) => MenuSearchScreen(
+              token: state.pathParameters['token']!,
+            ),
+          ),
+          // Supermarket: type a whole shopping list, pick the matches, add in one go.
+          GoRoute(
+            path: 'smart-list',
+            builder: (context, state) => SmartListScreen(
               token: state.pathParameters['token']!,
             ),
           ),

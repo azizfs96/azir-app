@@ -449,6 +449,44 @@ class Strings {
   String minShort(int n) => _('$n د', '$n min');
   String get close => _('إغلاق', 'Close');
 
+  // Smart shopping list (supermarket): one text, many products, one add.
+  String get smartListTitle => _('قائمة التسوق الذكية', 'Smart shopping list');
+  String get smartListEntryTitle => _('اكتب قائمتك كاملة مرة واحدة', 'Type your whole list at once');
+  String get smartListEntrySubtitle => _('نجد لك المنتجات وتضيفها للسلة بضغطة', 'We find the products, you add them in one tap');
+  String get smartListHint => _('اكتب قائمة مشترياتك هنا...', 'Type your shopping list here...');
+  String get smartListExample => _(
+        'مثال: حليب المراعي 2 لتر، رز أبو كاس 5 كيلو، 3 علب تونة، كيلوين موز، بيض 30 حبة',
+        'e.g. Almarai milk 2 L, Abu Kass rice 5 kg, 3 cans of tuna, 2 kg bananas, 30 eggs',
+      );
+  String get smartListSearch => _('ابحث عن المنتجات', 'Find the products');
+  String get smartListWorking => _('نقرأ قائمتك ونبحث في المتجر…', 'Reading your list and searching the store…');
+  String get smartListMatched => _('منتجات مطابقة', 'Matched products');
+  String get smartListAlternatives => _('بدائل مقترحة', 'Suggested alternatives');
+  String get smartListUnmatched => _('غير متوفر / لم نجده', 'Unavailable / not found');
+  String get smartListNoMatch => _('لم نجد هذا المنتج في المتجر', 'We could not find this product in the store');
+  String get smartListOnlySoldOut => _('المنتج المطابق نفد من المخزون', 'The matching product is sold out');
+  String get smartListHigh => _('مطابق', 'Exact');
+  String get smartListMedium => _('قريب', 'Close');
+  String smartListAltReason(String reason) => switch (reason) {
+        'brand' => _('علامة أخرى', 'Other brand'),
+        'size' => _('حجم آخر', 'Other size'),
+        _ => _('بديل مشابه', 'Similar'),
+      };
+  String smartListRequested(String request) => _('طلبت: $request', 'You asked for: $request');
+  String smartListOtherOptions(int n) => _('$n خيارات أخرى', '$n other options');
+  String get smartListSelectAll => _('تحديد الكل', 'Select all');
+  String get smartListClearAll => _('إلغاء التحديد', 'Clear selection');
+  String smartListSelectedCount(int n) => _('$n منتج محدد', '$n selected');
+  String get smartListAddSelected => _('إضافة المنتجات المحددة للسلة', 'Add selected products to cart');
+  String smartListAdded(int n) => _('تمت إضافة $n منتج إلى السلة', 'Added $n products to the cart');
+  String get smartListEditList => _('تعديل القائمة', 'Edit list');
+  String smartListSummary(int matched, int alternatives, int missing) =>
+      _('$matched مطابق · $alternatives بدائل · $missing غير متوفر', '$matched matched · $alternatives alternatives · $missing missing');
+  String get smartListEmptyInput => _('اكتب منتجاً واحداً على الأقل.', 'Type at least one product.');
+  String get smartListTooLongInput => _('القائمة طويلة جداً (الحد 2000 حرف).', 'The list is too long (2000 characters max).');
+  String get smartListFailed => _('تعذّر قراءة القائمة. تحقق من الاتصال وحاول مرة أخرى.', 'Could not read the list. Check your connection and try again.');
+  String get smartListPriceNote => _('الأسعار والتوفر من المتجر الآن، ويُعاد التحقق عند إتمام الطلب.', 'Prices and stock are live and re-checked at checkout.');
+
   // Status (spec §19)
   String status(String value) => switch (value) {
         'pending' => _('بالانتظار', 'Pending'),

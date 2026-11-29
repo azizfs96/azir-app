@@ -72,8 +72,9 @@ final class ShoppingListMatcher
             ->orderBy('sort_order')->orderBy('id')
             ->get();
 
-        $index = [];
-        foreach ($items as $item) {
+        $entries = [];
+        $lookup = [];
+        foreach ($items as $n => $item) {
             $brandTokens = ArabicText::tokens((string) $item->catalogProduct?->brand);
             $ar = $this->nameTokens($item->name_ar, $brandTokens);
             $en = $this->nameTokens((string) $item->name_en, $brandTokens);
@@ -81,7 +82,17 @@ final class ShoppingListMatcher
                 ...ArabicText::tokens($item->name_ar), ...ArabicText::tokens((string) $item->name_en),
                 ...$brandTokens, ...ArabicText::tokens((string) $item->unit),
             ]));
-            $index[] = [
+            // Inverted index on each word's first and last three letters, so a
+            // request only scores the products that could possibly match it.
+            foreach ($all as $t) {
+                foreach (self::keysOf($t) as $k) {
+                    $lookup[$k][$n] = true;
+                }
+            }
+            if ($item->catalogProduct?->barcode) {
+                $lookup['#'.$item->catalogProduct->barcode][$n] = true;
+            }
+            $entries[] = [
                 'item' => $item,
                 'tokens' => $all,
                 'set' => array_fill_keys($all, true),
@@ -98,7 +109,49 @@ final class ShoppingListMatcher
             ];
         }
 
-        return $index;
+        return ['entries' => $entries, 'lookup' => $lookup];
+    }
+
+    /**
+     * Lookup keys for a word: the word itself, and its first and last three
+     * letters (a typo or plural ending leaves at least one of them intact).
+     *
+     * @return string[]
+     */
+    private static function keysOf(string $token): array
+    {
+        $keys = [$token];
+        if (mb_strlen($token) >= 4) {
+            $keys[] = '^'.mb_substr($token, 0, 3);
+            $keys[] = '$'.mb_substr($token, -3);
+        }
+
+        return $keys;
+    }
+
+    /** The entries worth scoring for these request words (plus their synonyms). */
+    private function candidates(array $index, array $words, ?string $barcode): array
+    {
+        $hit = [];
+        if ($barcode !== null && isset($index['lookup']['#'.$barcode])) {
+            $hit += $index['lookup']['#'.$barcode];
+        }
+        $expanded = $words;
+        foreach ($words as $w) {
+            foreach (ArabicText::SYNONYMS[$w] ?? [] as $syn) {
+                $expanded[] = ArabicText::normalize($syn);
+            }
+        }
+        foreach (array_unique($expanded) as $w) {
+            foreach (self::keysOf($w) as $k) {
+                if (isset($index['lookup'][$k])) {
+                    $hit += $index['lookup'][$k];
+                }
+            }
+        }
+        ksort($hit);
+
+        return array_map(fn ($n) => $index['entries'][$n], array_keys($hit));
     }
 
     private function matchOne(int $position, RequestedItem $request, array $index): array
@@ -112,8 +165,9 @@ final class ShoppingListMatcher
 
         $matches = [];
         $alternatives = [];
+        $words = array_values(array_unique([...$nameTokens, ...array_merge([], ...$keywordPhrases), ...$brandTokens]));
 
-        foreach ($index as $entry) {
+        foreach ($this->candidates($index, $words, $request->name) as $entry) {
             // An exact barcode typed into the list is as good as it gets.
             if ($entry['barcode'] !== null && $request->name === $entry['barcode']) {
                 $matches[] = ['entry' => $entry, 'score' => 1.0, 'confidence' => 'high'];

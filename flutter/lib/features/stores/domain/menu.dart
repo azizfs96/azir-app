@@ -79,6 +79,7 @@ class MenuItem {
     this.compareAtPrice,
     this.discountPercent,
     this.unit,
+    this.brand,
     this.stockQuantity,
     this.inStock = true,
   });
@@ -96,6 +97,7 @@ class MenuItem {
         compareAtPrice: (json['compare_at_price'] as num?)?.toDouble(),
         discountPercent: (json['discount_percent'] as num?)?.toInt(),
         unit: json['unit'] as String?,
+        brand: json['brand'] as String?,
         stockQuantity: (json['stock_quantity'] as num?)?.toInt(),
         inStock: json['in_stock'] as bool? ?? true,
         optionGroups: ((json['option_groups'] as List?) ?? const [])
@@ -121,6 +123,8 @@ class MenuItem {
   final int? discountPercent;
   /// "1 كجم", "500 جم" — printed beside the price.
   final String? unit;
+  /// The brand, when the product came from the shared library (smart list results).
+  final String? brand;
   /// Tracked stock; null = not tracked (never sells out by count).
   final int? stockQuantity;
   final bool inStock;

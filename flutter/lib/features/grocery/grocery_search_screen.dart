@@ -12,6 +12,7 @@ import 'grocery_nav_bar.dart';
 import 'grocery_product_card.dart';
 import 'grocery_theme.dart';
 import 'grocery_widgets.dart';
+import 'smart_list_screen.dart';
 
 /// /s/:token/search for a supermarket — Figma "Supermarket – Search": the
 /// focused field (dark-green ring) beside a back circle, recent searches as
@@ -162,6 +163,9 @@ class _GrocerySearchScreenState extends ConsumerState<GrocerySearchScreen> {
                 SliverPadding(
                   padding: const EdgeInsets.symmetric(horizontal: Gr.pageX),
                   sliver: SliverList.list(children: [
+                    // Many products at once: hand the whole list to the smart list.
+                    SmartListEntryCard(onTap: () => context.push('/s/${widget.token}/smart-list')),
+                    const SizedBox(height: 22),
                     if (_recent.isNotEmpty) ...[
                       header(s.groceryRecentSearches, action: s.clearAll, onAction: () => _saveRecent(const [])),
                       const SizedBox(height: 12),

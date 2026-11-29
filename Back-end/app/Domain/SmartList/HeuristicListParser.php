@@ -59,8 +59,8 @@ final class HeuristicListParser
     /** @return string[] */
     private function split(string $text): array
     {
-        $hasSeparators = (bool) preg_match('/[\n\r;؛,،]|\s+و\s+|\s+and\s+/u', $text);
-        $parts = preg_split('/[\n\r;؛,،]+|\s+و(?=\s)|\s+and\s+|\s+\+\s+|\s+-\s+/u', $text) ?: [];
+        $hasSeparators = (bool) preg_match('/[\n\r;؛,،]|\.\s|\s+و\s+|\s+and\s+/u', $text);
+        $parts = preg_split('/[\n\r;؛,،]+|\.(?=\s|$)|\s+و(?=\s)|\s+and\s+|\s+\+\s+|\s+-\s+/u', $text) ?: [];
         $out = [];
         foreach ($parts as $p) {
             $p = trim($p, " \t.-•*·");

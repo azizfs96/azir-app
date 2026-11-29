@@ -17,6 +17,7 @@ import 'grocery_nav_bar.dart';
 import 'grocery_product_card.dart';
 import 'grocery_theme.dart';
 import 'grocery_widgets.dart';
+import 'smart_list_screen.dart';
 
 /// ============================================================================
 /// THE SUPERMARKET HOME — Figma "Supermarket – Home v3 (Attractive)":
@@ -210,6 +211,9 @@ class _GroceryStorefrontState extends ConsumerState<GroceryStorefront> {
                         onFilter: () => context.push('/s/${widget.token}/categories'),
                       ),
                     ),
+                    // The smart shopping list: type the whole list once.
+                    const SizedBox(height: 12),
+                    SmartListEntryCard(onTap: () => context.push('/s/${widget.token}/smart-list')),
                     if (promo != null && categories.isNotEmpty) ...[
                       const SizedBox(height: 14),
                       _HeroOffer(
