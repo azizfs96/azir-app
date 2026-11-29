@@ -143,7 +143,10 @@ class _SmartListScreenState extends ConsumerState<SmartListScreen> {
     // A top notification (the app's confirmation style), not a floating
     // snackbar: the cart's checkout bar sits at the bottom and must stay clear.
     showTopBanner(context, title: s.smartListAdded(picks.length), message: s.smartListAddedHint, accent: Gr.primary);
-    context.push('/s/${widget.token}/cart');
+    // Replace this screen with the cart (its job is done), so the stack reads
+    // storefront → cart → order exactly like a normal checkout, and "back"
+    // from the placed order lands on the storefront, never on a stale list.
+    context.pushReplacement('/s/${widget.token}/cart');
   }
 
   @override

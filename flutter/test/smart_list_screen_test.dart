@@ -159,6 +159,9 @@ void main() {
       final byId = {for (final l in cart.lines) l.item.id: l.quantity};
       expect(byId, {10: 2, 20: 3});
       expect(find.text('CART SCREEN'), findsOneWidget);
+      // The list screen is replaced, not stacked under the cart: after checkout
+      // replaces the cart with the order, "back" must not resurface it.
+      expect(h.router.canPop(), isFalse);
     });
 
     testWidgets('select all ticks every addable product and clear unticks them', (tester) async {
