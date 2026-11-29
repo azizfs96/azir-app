@@ -479,6 +479,7 @@ class Strings {
   String smartListSelectedCount(int n) => _('$n منتج محدد', '$n selected');
   String get smartListAddSelected => _('إضافة المنتجات المحددة للسلة', 'Add selected products to cart');
   String smartListAdded(int n) => _('تمت إضافة $n منتج إلى السلة', 'Added $n products to the cart');
+  String get smartListAddedHint => _('راجع الكميات ثم أتمم الطلب', 'Review the quantities, then check out');
   String get smartListEditList => _('تعديل القائمة', 'Edit list');
   String smartListSummary(int matched, int alternatives, int missing) =>
       _('$matched مطابق · $alternatives بدائل · $missing غير متوفر', '$matched matched · $alternatives alternatives · $missing missing');

@@ -6,6 +6,7 @@ import '../../core/haptics.dart';
 import '../../core/localization/strings.dart';
 import '../../core/network/api_client.dart';
 import '../../core/widgets/app_image.dart';
+import '../../core/widgets/top_banner.dart';
 import '../menu/cart_controller.dart';
 import '../stores/domain/menu.dart';
 import '../stores/presentation/store_avatar.dart';
@@ -139,12 +140,9 @@ class _SmartListScreenState extends ConsumerState<SmartListScreen> {
       cart.add(widget.token, CartLine(item: p.item!, selectedOptionIds: const {}, quantity: p.quantity));
     }
     AppHaptics.addedToCart();
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-      content: Text(s.smartListAdded(picks.length), style: Gr.text(14, weight: 600, color: Colors.white)),
-      backgroundColor: Gr.primary,
-      behavior: SnackBarBehavior.floating,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-    ));
+    // A top notification (the app's confirmation style), not a floating
+    // snackbar: the cart's checkout bar sits at the bottom and must stay clear.
+    showTopBanner(context, title: s.smartListAdded(picks.length), message: s.smartListAddedHint, accent: Gr.primary);
     context.push('/s/${widget.token}/cart');
   }
 
