@@ -5,6 +5,7 @@ namespace App\Console\Commands;
 use App\Models\CatalogCategory;
 use App\Models\CatalogProduct;
 use Illuminate\Console\Command;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\LazyCollection;
 
@@ -122,6 +123,9 @@ class ImportCatalog extends Command
             $n = CatalogProduct::query()->whereNotIn('external_id', $seenKeys)->update(['is_active' => false]);
             $this->info("Deactivated $n products that are not in this file.");
         }
+
+        // The dashboard caches the category list; a fresh import changes it.
+        Cache::forget('catalog.categories.v1');
 
         $this->info(($dry ? '[dry run] ' : '')."Imported $imported products ($skipped rows skipped). ".
             'Library now holds '.CatalogProduct::query()->count().' products in '.CatalogCategory::query()->count().' categories.');
