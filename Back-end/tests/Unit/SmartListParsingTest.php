@@ -18,9 +18,15 @@ class SmartListParsingTest extends TestCase
         $this->assertSame(['حليب', 'مراعي'], ArabicText::tokens('أبغى حليب المراعي'));
         $this->assertSame(['حليب', 'خبز'], ArabicText::tokens('حليب والخبز'));
         $this->assertSame(['بسكويت', 'وافل'], ArabicText::tokens('بسكويت وافل'));
+        $this->assertSame(['تونه', 'قطط'], ArabicText::tokens('بالتونة للقطط'));
         $this->assertTrue(ArabicText::similar('tomato', 'tomatoes'));
         $this->assertTrue(ArabicText::similar('نسكافيه', 'نسكافية'));
         $this->assertTrue(ArabicText::similar('طماطم', 'طماطه'));
+        $this->assertTrue(ArabicText::similar('حلييب', 'حليب'), 'a doubled letter is a typo');
+        $this->assertTrue(ArabicText::similar('طماط', 'طماطم'), 'a 4-letter prefix with a short ending');
+        $this->assertFalse(ArabicText::similar('water', 'watermelon'), 'a prefix of a whole other word');
+        $this->assertFalse(ArabicText::similar('تايد', 'رايد'), 'no typo tolerance for 4-letter words');
+        $this->assertFalse(ArabicText::similar('بيبسي', 'بيبي'));
         $this->assertFalse(ArabicText::similar('زيت', 'زبد'));
         $this->assertFalse(ArabicText::similar('موز', 'موية'));
     }

@@ -13,9 +13,15 @@ final class HeuristicListParser
 {
     private const NUMBER_WORDS = [
         'واحد' => 1, 'واحده' => 1, 'اثنين' => 2, 'اثنان' => 2, 'ثنتين' => 2, 'ثلاث' => 3, 'ثلاثه' => 3, 'اربع' => 4, 'اربعه' => 4, 'خمس' => 5, 'خمسه' => 5,
-        'ست' => 6, 'سته' => 6, 'سبع' => 7, 'سبعه' => 7, 'ثمان' => 8, 'ثمانيه' => 8, 'تسع' => 9, 'تسعه' => 9, 'عشر' => 10, 'عشره' => 10, 'دزينه' => 12,
-        'one' => 1, 'two' => 2, 'three' => 3, 'four' => 4, 'five' => 5, 'six' => 6, 'seven' => 7, 'eight' => 8, 'nine' => 9, 'ten' => 10, 'dozen' => 12,
+        'ست' => 6, 'سته' => 6, 'سبع' => 7, 'سبعه' => 7, 'ثمان' => 8, 'ثمانيه' => 8, 'تسع' => 9, 'تسعه' => 9, 'عشر' => 10, 'عشره' => 10,
+        'one' => 1, 'two' => 2, 'three' => 3, 'four' => 4, 'five' => 5, 'six' => 6, 'seven' => 7, 'eight' => 8, 'nine' => 9, 'ten' => 10,
     ];
+
+    /** "دزينة بيض" is one 12-pack, not twelve of something. */
+    private const DOZEN = ['دزينه', 'درزن', 'dozen'];
+
+    /** "مقاس 4", "size 5" — a variant, not a pack size or a quantity. */
+    private const VARIANT_WORDS = ['مقاس', 'قياس', 'رقم', 'size', 'no'];
 
     /** Dual forms: "كرتونين" = 2 cartons. token → [count, unit]. */
     private const DUALS = [
@@ -87,6 +93,7 @@ final class HeuristicListParser
         $quantity = null;
         $unit = null;
         $size = null;
+        $attributes = [];
         $nameTokens = [];
         $n = count($tokens);
         $seenName = false;
@@ -95,6 +102,15 @@ final class HeuristicListParser
             $t = $tokens[$i];
             if (isset(self::DUALS[$t])) {
                 [$quantity, $unit] = self::DUALS[$t];
+                continue;
+            }
+            if (in_array($t, self::DOZEN, true)) {
+                $size ??= '12 pcs';
+                continue;
+            }
+            if (in_array($t, self::VARIANT_WORDS, true) && isset($tokens[$i + 1]) && ArabicText::isNumber($tokens[$i + 1])) {
+                $attributes[] = 'مقاس '.$tokens[$i + 1];
+                $i++;
                 continue;
             }
             if (in_array($t, ArabicText::STOPWORDS, true) && ! isset(self::PACK_UNITS[$t])) {
@@ -173,6 +189,7 @@ final class HeuristicListParser
             quantity: $quantity ?? 1,
             unit: $unit,
             keywords: $this->keywords($nameTokens),
+            attributes: $attributes,
         );
     }
 

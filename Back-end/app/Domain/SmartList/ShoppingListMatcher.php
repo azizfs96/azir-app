@@ -21,10 +21,12 @@ use App\Models\Store;
  * "Name agrees" is more than sharing a word: the product's head word must be
  * the thing asked for (بيض بلدي answers بيض; a hair mask "with egg" does not),
  * so category neighbours and long names that merely contain the word stay
- * out. A requested brand is honoured first; with no brand, several brands
- * come back as matches. A requested size is strict: a different size is only
- * ever an alternative. Sold-out matches are returned flagged, and a request
- * whose only matches are sold out is reported as unavailable.
+ * out. Pet food never answers a human grocery. A requested brand is honoured
+ * first; with no brand, several brands come back as matches. A requested
+ * size is strict: a different size is only ever an alternative; "الكبير" /
+ * "الصغير" pick the largest / smallest pack. Sold-out matches are returned
+ * flagged, and a request whose only matches are sold out is reported as
+ * unavailable.
  */
 final class ShoppingListMatcher
 {
@@ -46,6 +48,18 @@ final class ShoppingListMatcher
     private const LARGE = ['كبير', 'كبيره', 'عائلي', 'عائليه', 'جامبو', 'large', 'big', 'family', 'jumbo', 'xl'];
 
     private const SMALL = ['صغير', 'صغيره', 'ميني', 'small', 'mini'];
+
+    /** Products for animals: never an answer to a human shopping line unless asked for. */
+    private const PET = '/قطط|للقط|قطه|كلاب|للكلب|حيوانات|اليفه|طيور|هامستر|\bcats?\b|\bkittens?\b|\bdogs?\b|\bpupp|\bpets?\b|\bbirds?\b/u';
+
+    /**
+     * Where a product name stops describing the product and starts describing
+     * extras. Arabic puts flavours after the noun (حليب بنكهة الموز); English
+     * puts them before it (Banana Flavoured Milk), so only clauses are cut there.
+     */
+    private const CUT_AR = '/\s(?:في|مع|بنكهه|بطعم|برائحه|داخل|من|لل\p{L}+)\s/u';
+
+    private const CUT_EN = '/\s(?:in|with|of|for|and)\s/u';
 
     /**
      * @param  RequestedItem[]  $requests
@@ -78,6 +92,8 @@ final class ShoppingListMatcher
             $brandTokens = ArabicText::tokens((string) $item->catalogProduct?->brand);
             $ar = $this->nameTokens($item->name_ar, $brandTokens);
             $en = $this->nameTokens((string) $item->name_en, $brandTokens);
+            $arHead = $this->nameTokens($this->cut($item->name_ar, self::CUT_AR), $brandTokens);
+            $enHead = $this->nameTokens($this->cut((string) $item->name_en, self::CUT_EN), $brandTokens);
             $all = array_values(array_unique([
                 ...ArabicText::tokens($item->name_ar), ...ArabicText::tokens((string) $item->name_en),
                 ...$brandTokens, ...ArabicText::tokens((string) $item->unit),
@@ -92,22 +108,34 @@ final class ShoppingListMatcher
             if ($item->catalogProduct?->barcode) {
                 $lookup['#'.$item->catalogProduct->barcode][$n] = true;
             }
+            $nameNorm = ArabicText::normalize($item->name_ar.' '.$item->name_en);
             $entries[] = [
                 'item' => $item,
                 'tokens' => $all,
                 'set' => array_fill_keys($all, true),
-                // The words that say what the product IS (brand, numbers, units removed).
-                'name' => $ar !== [] ? $ar : $en,
+                // The words that say what the product IS (numbers and units removed),
+                // per script — an Arabic request is judged against the Arabic name,
+                // an English one against the English name. The brand counts: a
+                // shopper asking for "اندومي" or "نسكافيه" names the product by its brand.
+                'nameAr' => array_values(array_unique([...$brandTokens, ...$ar])),
+                'nameEn' => array_values(array_unique([...$brandTokens, ...$en])),
                 // Arabic names lead with the noun (حليب المراعي), English ones end
-                // with it (Almarai Milk). Position 0 is the noun itself; position 1
-                // is the next word — "شعيرية أرز" has أرز there and is rice NOODLES.
-                'head' => [
-                    array_values(array_unique([...array_slice($ar, 0, 1), ...array_slice($en, -1)])),
-                    array_values(array_unique([...array_slice($ar, 1, 1), ...array_slice(array_slice($en, 0, -1), -1)])),
+                // with it (Almarai Milk), both before any "with/في" clause. Position
+                // 0 is the noun itself (or the brand); position 1 the word after it —
+                // "شعيرية أرز" has أرز there and is rice NOODLES.
+                'headAr' => $ar === [] ? [] : [
+                    array_values(array_unique([...$brandTokens, ...array_slice($arHead, 0, 1)])),
+                    array_slice($arHead, 1, 1),
+                ],
+                'headEn' => $en === [] ? [] : [
+                    array_values(array_unique([...$brandTokens, ...array_slice($enHead, -1)])),
+                    array_slice(array_slice($enHead, 0, -1), -1),
                 ],
                 'brand' => $brandTokens,
-                'nameNorm' => ArabicText::normalize($item->name_ar.' '.$item->name_en),
+                'nameNorm' => $nameNorm,
                 'size' => self::parseSize((string) $item->unit) ?? self::parseSize($item->name_ar) ?? self::parseSize((string) $item->name_en),
+                'variant' => self::parseVariant($nameNorm),
+                'pet' => (bool) preg_match(self::PET, $nameNorm),
                 'barcode' => $item->catalogProduct?->barcode,
                 // Can go in the cart right now: merchant switch AND stock.
                 'orderable' => $item->isOrderable() && $item->inStock(),
@@ -115,6 +143,15 @@ final class ShoppingListMatcher
         }
 
         return ['entries' => $entries, 'lookup' => $lookup];
+    }
+
+    /** The part of a name before "with / في / بنكهة …". */
+    private function cut(string $name, string $pattern): string
+    {
+        $norm = ArabicText::normalize($name);
+        $parts = preg_split($pattern, ' '.$norm.' ', 2) ?: [$norm];
+
+        return trim($parts[0]);
     }
 
     /**
@@ -146,6 +183,8 @@ final class ShoppingListMatcher
             foreach (ArabicText::SYNONYMS[$w] ?? [] as $syn) {
                 $expanded[] = ArabicText::normalize($syn);
             }
+            // A doubled letter typo (حلييب) still finds the real word's keys.
+            $expanded[] = preg_replace('/(\p{L})\1+/u', '$1', $w) ?? $w;
         }
         foreach (array_unique($expanded) as $w) {
             foreach (self::keysOf($w) as $k) {
@@ -166,26 +205,37 @@ final class ShoppingListMatcher
         $keywordPhrases = array_values(array_filter(array_map(fn ($k) => $this->nameTokens($k, $brandTokens), $request->keywords)));
         $attributeTokens = $this->nameTokens(implode(' ', $request->attributes), $brandTokens);
         $requestedSize = $request->size !== null ? (self::parseSize($request->size) ?? self::descriptiveSize($request->size)) : null;
+        $variant = self::parseVariant(ArabicText::normalize($request->text.' '.implode(' ', $request->attributes).' '.$request->size));
         $nameNorm = implode(' ', $nameTokens);
-
-        $matches = [];
-        $alternatives = [];
+        $wantsPet = (bool) preg_match(self::PET, ArabicText::normalize($request->text.' '.$request->name.' '.implode(' ', $request->keywords)));
         $words = array_values(array_unique([...$nameTokens, ...array_merge([], ...$keywordPhrases), ...$brandTokens]));
 
+        $scored = [];
         foreach ($this->candidates($index, $words, $request->name) as $entry) {
+            if ($entry['pet'] && ! $wantsPet) {
+                continue;
+            }
             // An exact barcode typed into the list is as good as it gets.
             if ($entry['barcode'] !== null && $request->name === $entry['barcode']) {
-                $matches[] = ['entry' => $entry, 'score' => 1.0, 'confidence' => 'high'];
+                $scored[] = ['entry' => $entry, 'recall' => 1.0, 'stats' => ['coverage' => 1.0, 'head' => true, 'headPos' => 0, 'exact' => 1.0], 'brandOk' => true, 'sizeOk' => true, 'attr' => 0.0];
 
                 continue;
             }
 
-            $stats = $nameTokens === [] ? ['recall' => 0.0, 'coverage' => 0.0, 'head' => false, 'headPos' => null] : $this->stats($nameTokens, $entry);
-            foreach ($keywordPhrases as $phrase) {
-                $k = $this->stats($phrase, $entry);
-                $k['recall'] = min(self::KEYWORD_CAP, $k['recall']);
-                if ($k['recall'] > $stats['recall'] || ($k['recall'] === $stats['recall'] && $k['head'] && ! $stats['head'])) {
-                    $stats = $k;
+            $stats = $nameTokens === [] ? ['recall' => 0.0, 'coverage' => 0.0, 'head' => false, 'headPos' => null, 'exact' => 0.0] : $this->stats($nameTokens, $entry);
+            // Synonyms (موية→مياه, tuna→تونة) only step in when the words as
+            // written did not describe the product on their own; they never
+            // override a name that already matched.
+            if ($stats['recall'] < self::RELEVANT) {
+                foreach ($keywordPhrases as $phrase) {
+                    $k = $this->stats($phrase, $entry);
+                    // A one-word synonym stands for one word of the request, not all of it:
+                    // "tuna" alone cannot answer "أكل قطط تونة".
+                    $share = $nameTokens === [] ? 1.0 : min(1.0, count($phrase) / count($nameTokens));
+                    $k['recall'] = min(self::KEYWORD_CAP, $k['recall'] * $share);
+                    if ($k['recall'] > $stats['recall'] || ($k['recall'] === $stats['recall'] && $k['head'] && ! $stats['head'])) {
+                        $stats = $k;
+                    }
                 }
             }
             $recall = $stats['recall'];
@@ -193,7 +243,7 @@ final class ShoppingListMatcher
                 continue;
             }
             // The word appears somewhere inside a long name about something else.
-            if (! $stats['head'] && $stats['coverage'] < 0.25) {
+            if (! $stats['head'] && $stats['coverage'] < 0.34) {
                 continue;
             }
             if ($nameNorm !== '' && mb_strlen($nameNorm) >= 4 && str_contains($entry['nameNorm'], $nameNorm)) {
@@ -202,12 +252,30 @@ final class ShoppingListMatcher
 
             $brandOk = $brandTokens !== [] ? $this->allMatch($brandTokens, $entry) : null;
             $sizeOk = $requestedSize !== null ? $this->compareSize($requestedSize, $entry) : null;
+            if ($variant !== null) {
+                // "مقاس 4": the product must carry that number as its variant.
+                $sizeOk = $entry['variant'] === null ? ($sizeOk ?? null) : ($entry['variant'] === $variant);
+            }
             $attr = $attributeTokens !== [] && $this->anyMatch($attributeTokens, $entry) ? 0.05 : 0.0;
 
+            $scored[] = compact('entry', 'recall', 'stats', 'brandOk', 'sizeOk', 'attr');
+        }
+
+        // "الكبير" / "الصغير": the biggest / smallest pack among the real matches
+        // is the size asked for; the others are size alternatives.
+        if ($requestedSize !== null && in_array($requestedSize['kind'], ['large', 'small'], true)) {
+            $this->resolveDescriptiveSize($scored, $requestedSize['kind']);
+        }
+
+        $matches = [];
+        $alternatives = [];
+        foreach ($scored as $row) {
+            ['entry' => $entry, 'recall' => $recall, 'stats' => $stats, 'brandOk' => $brandOk, 'sizeOk' => $sizeOk, 'attr' => $attr] = $row;
+
             // "أرز" leads "أرز بسمتي" (the product IS rice) well ahead of "شعيرية أرز" (made of rice).
-            $headBonus = match ($stats['headPos']) { 0 => 0.12, 1 => 0.04, default => 0.0 };
+            $headBonus = match ($stats['headPos'] ?? null) { 0 => 0.12, 1 => 0.04, default => 0.0 };
             $score = round(
-                $recall * 0.5 + $stats['coverage'] * 0.15 + $headBonus
+                $recall * 0.5 + $stats['coverage'] * 0.15 + $headBonus + ($stats['exact'] ?? 0) * 0.05
                 + ($brandOk === true ? 0.15 : 0) + ($sizeOk === true ? 0.1 : 0) + $attr,
                 3,
             );
@@ -228,7 +296,7 @@ final class ShoppingListMatcher
             $high = $recall >= self::HIGH
                 && $anchored
                 && ($brandOk === null || $brandOk === true)
-                && ($requestedSize === null || $sizeOk === true);
+                && (($requestedSize === null && $variant === null) || $sizeOk === true);
             $matches[] = ['entry' => $entry, 'score' => $score, 'confidence' => $high ? 'high' : 'medium'];
         }
 
@@ -273,6 +341,35 @@ final class ShoppingListMatcher
         ];
     }
 
+    /**
+     * Among the rows that would be matches, mark the biggest (or smallest) pack
+     * of each measurement kind as the requested size and the rest as a
+     * different size. Rows without a parseable size are left undecided.
+     */
+    private function resolveDescriptiveSize(array &$scored, string $kind): void
+    {
+        $extreme = [];
+        foreach ($scored as $row) {
+            if ($row['recall'] < self::RELEVANT || $row['brandOk'] === false || $row['entry']['size'] === null) {
+                continue;
+            }
+            $size = $row['entry']['size'];
+            $current = $extreme[$size['kind']] ?? null;
+            if ($current === null || ($kind === 'large' ? $size['value'] > $current : $size['value'] < $current)) {
+                $extreme[$size['kind']] = $size['value'];
+            }
+        }
+        foreach ($scored as &$row) {
+            $size = $row['entry']['size'];
+            if ($size === null || ! isset($extreme[$size['kind']])) {
+                continue;
+            }
+            if ($row['sizeOk'] !== true) {
+                $row['sizeOk'] = abs($size['value'] - $extreme[$size['kind']]) < 1e-6;
+            }
+        }
+    }
+
     private function resource(MenuItem $item): array
     {
         return (new MenuItemResource($item))->resolve();
@@ -294,20 +391,32 @@ final class ShoppingListMatcher
     /**
      * How well a phrase describes the product:
      *  recall   — share of the phrase's words found in the product,
+     *  exact    — share found as the very same word (not fuzzily),
      *  coverage — share of the product's own name words the phrase accounts for,
-     *  head     — the phrase names the product's head word (what it IS).
+     *  head     — the phrase names the product's head word (what it IS), and where.
      *
-     * @return array{recall: float, coverage: float, head: bool}
+     * @return array{recall: float, exact: float, coverage: float, head: bool, headPos: int|null}
      */
     private function stats(array $tokens, array $entry): array
     {
+        // Judge an Arabic phrase by the Arabic name and an English one by the
+        // English name; fall back to the other script when a product lacks one.
+        $arabic = (bool) preg_match('/\p{Arabic}/u', implode('', $tokens));
+        $heads = $arabic ? ($entry['headAr'] ?: $entry['headEn']) : ($entry['headEn'] ?: $entry['headAr']);
+        $name = $arabic ? ($entry['nameAr'] ?: $entry['nameEn']) : ($entry['nameEn'] ?: $entry['nameAr']);
+
         $hits = 0;
-        $headPos = null; // 0 = the product's own noun, 1 = the word after it
+        $exact = 0;
+        $headPos = null; // 0 = the product's own noun (or brand), 1 = the word after it
         foreach ($tokens as $t) {
-            if ($this->tokenMatches($t, $entry)) {
+            $m = $this->tokenMatches($t, $entry);
+            if ($m > 0) {
                 $hits++;
             }
-            foreach ($entry['head'] as $pos => $words) {
+            if ($m === 2) {
+                $exact++;
+            }
+            foreach ($heads as $pos => $words) {
                 if ($headPos !== null && $headPos <= $pos) {
                     continue;
                 }
@@ -319,9 +428,8 @@ final class ShoppingListMatcher
                 }
             }
         }
-        $head = $headPos !== null;
         $covered = 0;
-        foreach ($entry['name'] as $n) {
+        foreach ($name as $n) {
             foreach ($tokens as $t) {
                 if ($this->same($t, $n)) {
                     $covered++;
@@ -332,8 +440,9 @@ final class ShoppingListMatcher
 
         return [
             'recall' => $hits / count($tokens),
-            'coverage' => $entry['name'] === [] ? 0.0 : $covered / count($entry['name']),
-            'head' => $head,
+            'exact' => $exact / count($tokens),
+            'coverage' => $name === [] ? 0.0 : $covered / count($name),
+            'head' => $headPos !== null,
             'headPos' => $headPos,
         ];
     }
@@ -341,7 +450,7 @@ final class ShoppingListMatcher
     private function allMatch(array $tokens, array $entry): bool
     {
         foreach ($tokens as $t) {
-            if (! $this->tokenMatches($t, $entry)) {
+            if ($this->tokenMatches($t, $entry) === 0) {
                 return false;
             }
         }
@@ -352,7 +461,7 @@ final class ShoppingListMatcher
     private function anyMatch(array $tokens, array $entry): bool
     {
         foreach ($tokens as $t) {
-            if ($this->tokenMatches($t, $entry)) {
+            if ($this->tokenMatches($t, $entry) > 0) {
                 return true;
             }
         }
@@ -360,26 +469,27 @@ final class ShoppingListMatcher
         return false;
     }
 
-    private function tokenMatches(string $token, array $entry): bool
+    /** 2 = the same word (or a synonym), 1 = a fuzzy match, 0 = not in the product. */
+    private function tokenMatches(string $token, array $entry): int
     {
         if (isset($entry['set'][$token])) {
-            return true;
+            return 2;
         }
         foreach (ArabicText::SYNONYMS[$token] ?? [] as $syn) {
             if (isset($entry['set'][ArabicText::normalize($syn)])) {
-                return true;
+                return 2;
             }
         }
         if (mb_strlen($token) < 3) {
-            return false;
+            return 0;
         }
         foreach ($entry['tokens'] as $candidate) {
             if (ArabicText::similar($token, $candidate)) {
-                return true;
+                return 1;
             }
         }
 
-        return false;
+        return 0;
     }
 
     /** Two single tokens name the same word (exact, synonym, or fuzzy). */
@@ -402,7 +512,7 @@ final class ShoppingListMatcher
     {
         $norm = ArabicText::normalize($text);
         if ($norm === '' || ! preg_match_all(
-            '/(\d+(?:\.\d+)?)\s*(كجم|كيلو|كغم|كغ|kg|kilo|kilos|جم|جرام|غرام|غم|غ|g|gm|gr|gram|grams|لتر|ليتر|l|ltr|liter|litre|liters|litres|مل|ملل|ملي|ml|حبه|حبات|pcs|pc|pieces|piece|كيس|اكياس|bags|قطعه|قطع|tablets|tabs)(?!\p{L})/u',
+            '/(\d+(?:\.\d+)?)\s*(كجم|كيلو|كغم|كغ|kg|kilo|kilos|جم|جرام|غرام|غم|غ|g|gm|gr|gram|grams|لتر|ليتر|l|ltr|liter|litre|liters|litres|مل|ملل|ملي|ml|حبه|حبات|pcs|pc|pieces|piece|كيس|اكياس|bags|قطعه|قطع|tablets|tabs|منديل|مناديل|sheets|sheet|حفاض|حفاضه|حفاضات|diapers|wipes|قرص|اقراص|كبسوله|كبسولات|capsules|rolls|لفه|لفات)(?!\p{L})/u',
             $norm,
             $m,
             PREG_SET_ORDER,
@@ -421,6 +531,16 @@ final class ShoppingListMatcher
             in_array($unit, ['مل', 'ملل', 'ملي', 'ml'], true) => ['kind' => 'volume', 'value' => $value],
             default => ['kind' => 'count', 'value' => $value],
         };
+    }
+
+    /** "مقاس 4" / "size 5" / "رقم 3" → "4"; null when the text has no such variant. */
+    public static function parseVariant(string $normalizedText): ?string
+    {
+        if (preg_match('/(?:^|\s)(?:مقاس|قياس|رقم|size|no)\s*(\d{1,2})(?!\d)/u', $normalizedText, $m)) {
+            return $m[1];
+        }
+
+        return null;
     }
 
     /** @return array{kind: string, value: float}|null */
@@ -449,7 +569,7 @@ final class ShoppingListMatcher
                 }
             }
 
-            return null;
+            return null; // resolved later against the other matches' pack sizes
         }
         $size = $entry['size'];
         if ($size === null) {

@@ -70,6 +70,13 @@ class SmartListTest extends TestCase
         // Made OF rice, cheaper than any rice bag — must never outrank the bags for "أرز".
         $mk('noodles', ['name_ar' => 'شعيرية أرز', 'name_en' => 'Rice Vermicelli', 'unit' => '200 جم', 'price' => 3]);
         $mk('plainRice', ['name_ar' => 'أرز مصري', 'name_en' => 'Egyptian Rice', 'unit' => '1 كجم', 'price' => 8]);
+        $mk('catTuna', ['name_ar' => 'ويسكاس طعام رطب للقطط بالتونة', 'name_en' => 'Whiskas Cat Food Tuna', 'unit' => '85 جم', 'price' => 2]);
+        $mk('diaper4', ['name_ar' => 'بامبرز حفاضات مقاس 4 عبوة 44 حفاض', 'name_en' => 'Pampers Diapers Size 4 44 pcs', 'price' => 60]);
+        $mk('diaper5', ['name_ar' => 'بامبرز حفاضات مقاس 5 عبوة 40 حفاض', 'name_en' => 'Pampers Diapers Size 5 40 pcs', 'price' => 62]);
+        $indomie = CatalogProduct::create(['external_id' => 'c4', 'name_ar' => 'اندومي شعيرية بنكهة الدجاج', 'brand' => 'اندومي', 'unit' => '70 جم']);
+        $mk('indomie', ['name_ar' => 'اندومي شعيرية بنكهة الدجاج', 'name_en' => 'Indomie Chicken Noodles', 'unit' => '70 جم', 'price' => 1.5, 'catalog_product_id' => $indomie->id]);
+        $mk('appleDrink', ['name_ar' => 'مشروب شعير بنكهة التفاح', 'name_en' => 'Apple Flavoured Malt Drink', 'unit' => '330 مل', 'price' => 3]);
+        $mk('apple', ['name_ar' => 'تفاح أحمر', 'name_en' => 'Red Apple', 'unit' => '1 كجم', 'price' => 8.95]);
         $mk('inactive', ['name_ar' => 'حليب السعودية', 'unit' => '2 لتر', 'is_active' => false]);
 
         app(TenantContext::class)->setTenant(null);
@@ -268,6 +275,59 @@ class SmartListTest extends TestCase
         $bags = [$this->p['rice5']->id, $this->p['rice10']->id, $this->p['plainRice']->id];
         $this->assertEqualsCanonicalizing($bags, array_slice($ids, 0, 3), 'the rice bags come first');
         $this->assertSame($this->p['noodles']->id, $ids[3], 'rice noodles are still offered, but after every bag');
+    }
+
+    public function test_pet_food_never_answers_a_grocery_request_unless_asked_for(): void
+    {
+        config(['services.openai.key' => null]);
+
+        $tuna = $this->postJson($this->url(), ['text' => 'تونة'])->assertOk()->json('items.0');
+        $this->assertNotContains($this->p['catTuna']->id, [...$this->ids($tuna['matches']), ...$this->ids($tuna['alternatives'])]);
+
+        $cat = $this->postJson($this->url(), ['text' => 'أكل قطط تونة'])->assertOk()->json('items.0');
+        $this->assertSame($this->p['catTuna']->id, $cat['matches'][0]['item']['id']);
+    }
+
+    public function test_a_brand_word_alone_finds_the_brands_products(): void
+    {
+        config(['services.openai.key' => null]);
+
+        $this->postJson($this->url(), ['text' => 'اندومي'])->assertOk()
+            ->assertJsonPath('items.0.status', 'matched')
+            ->assertJsonPath('items.0.matches.0.item.id', $this->p['indomie']->id)
+            ->assertJsonPath('items.0.matches.0.confidence', 'high');
+    }
+
+    public function test_a_variant_number_is_strict_and_a_flavour_is_not_the_product(): void
+    {
+        config(['services.openai.key' => null]);
+
+        $diapers = $this->postJson($this->url(), ['text' => 'حفاضات بامبرز مقاس 4'])->assertOk()->json('items.0');
+        $this->assertSame([$this->p['diaper4']->id], $this->ids($diapers['matches']));
+        $this->assertSame('high', $diapers['matches'][0]['confidence']);
+        $this->assertSame($this->p['diaper5']->id, $diapers['alternatives'][0]['item']['id']);
+        $this->assertSame('size', $diapers['alternatives'][0]['reason']);
+
+        $apple = $this->postJson($this->url(), ['text' => 'تفاح أحمر'])->assertOk()->json('items.0');
+        $this->assertSame($this->p['apple']->id, $apple['matches'][0]['item']['id']);
+        $this->assertNotContains($this->p['appleDrink']->id, $this->ids($apple['matches']), 'an apple-flavoured drink is not an apple');
+    }
+
+    public function test_large_and_small_pick_the_biggest_and_smallest_pack(): void
+    {
+        config(['services.openai.key' => null]);
+
+        $big = $this->postJson($this->url(), ['text' => 'أبي حليب المراعي الكبير'])->assertOk()->json('items.0');
+        $this->assertSame($this->p['milk2']->id, $big['matches'][0]['item']['id']);
+        $this->assertSame('high', $big['matches'][0]['confidence']);
+        $this->assertContains($this->p['milk1']->id, $this->ids($big['alternatives']));
+
+        $small = $this->postJson($this->url(), ['text' => 'حليب المراعي الصغير'])->assertOk()->json('items.0');
+        $this->assertSame($this->p['milk1']->id, $small['matches'][0]['item']['id']);
+
+        $dozen = $this->postJson($this->url(), ['text' => 'دزينة بيض'])->assertOk()->json('items.0');
+        $this->assertSame('12 pcs', $dozen['request']['size']);
+        $this->assertSame(1, $dozen['request']['quantity']);
     }
 
     public function test_a_barcode_in_the_list_hits_the_exact_product(): void
