@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -23,9 +25,10 @@ class GroceryNavBar extends ConsumerWidget {
   /// Bar height; screens add this + [bottomInset] to their content padding.
   static const height = Gr.tabBarHeight;
 
-  /// Space under the bar: the home indicator inset plus 4pt (design: 38 on a
-  /// 34pt inset).
-  static double bottomInset(BuildContext context) => MediaQuery.paddingOf(context).bottom + 4;
+  /// Space under the bar. The pill sits just above the home indicator (the
+  /// indicator itself is only ~9pt from the edge), so the bar hugs the bottom
+  /// of the screen; devices without an inset get 12pt.
+  static double bottomInset(BuildContext context) => math.max(MediaQuery.paddingOf(context).bottom - 10, 12);
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
