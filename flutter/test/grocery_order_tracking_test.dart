@@ -90,18 +90,18 @@ void main() {
     expect(find.textContaining('في انتظار'), findsNothing, reason: 'no progress bar before preparation starts');
     await reveal(tester, find.text('الدفع عند الاستلام'));
     expect(find.text('لا حاجة لأي دفع الآن، سنذكّرك عند خروج طلبك للتوصيل'), findsOneWidget);
-    await reveal(tester, find.text('المجموع الفرعي (12 منتج)'));
     await reveal(tester, find.byKey(const ValueKey('grocery-cancel-order')));
+    expect(find.text('المجموع الفرعي (12 منتج)'), findsNothing, reason: 'the design shows delivery details only once the order has left the store');
     expect(find.text('عرض الفاتورة'), findsNothing);
   });
 
-  testWidgets('preparing: love headline, progress bar, three stat tiles', (tester) async {
+  testWidgets('preparing: love headline and three stat tiles, no progress bar', (tester) async {
     await pump(tester, order('preparing'));
 
     expect(find.text('نجهّز طلبك بكل حب'), findsOneWidget);
-    expect(find.text('جارٍ تجهيز 12 منتج'), findsOneWidget);
+    expect(find.textContaining('جارٍ تجهيز'), findsNothing);
     expect(find.text('25–35 د'), findsOneWidget);
-    expect(find.text('86.50'), findsOneWidget);
+    expect(find.text('86.50'), findsWidgets);
     expect(find.byKey(const ValueKey('grocery-cancel-order')), findsNothing);
   });
 
@@ -121,24 +121,19 @@ void main() {
     expect(find.text('12 د'), findsOneWidget);
     await reveal(tester, find.text('محمد العتيبي'));
     expect(find.bySemanticsLabel('اتصال بالمندوب'), findsOneWidget);
-    await reveal(tester, find.text('جهّز 86.50 ر.س نقدًا لتسليمها للمندوب'));
+    await reveal(tester, find.text('جهّز 86.50 ر.س نقدًا — المندوب يحمل فكّة حتى 100 ر.س'));
+    await reveal(tester, find.text('المجموع الفرعي (12 منتج)'));
   });
 
-  testWidgets('delivered: arrival headline, paid receipt with invoice link, items fold out', (tester) async {
+  testWidgets('delivered: arrival headline, paid receipt with invoice link, delivery details', (tester) async {
     await pump(tester, order('completed', out: DateTime.now().subtract(const Duration(minutes: 10)), done: DateTime.now()));
 
     expect(find.text('وصل طلبك بالسلامة!'), findsOneWidget);
     expect(find.text('المرحلة 3 من 3'), findsOneWidget);
     await reveal(tester, find.text('تم الدفع نقدًا'));
     expect(find.text('عرض الفاتورة'), findsOneWidget);
-    await reveal(tester, find.text('اطلب نفس الطلب'));
-
-    expect(find.text('حليب المراعي 2 لتر'), findsNothing);
-    await reveal(tester, find.byKey(const ValueKey('grocery-tracking-items')));
-    await tester.tap(find.byKey(const ValueKey('grocery-tracking-items')));
-    await tester.pumpAndSettle();
-    expect(find.text('حليب المراعي 2 لتر'), findsOneWidget);
-    expect(find.text('موز'), findsOneWidget);
+    await reveal(tester, find.text('المجموع الفرعي (12 منتج)'));
+    expect(find.text('نقدًا عند الاستلام'), findsOneWidget);
   });
 
   testWidgets('cancelled: a plain headline, no progress and no stats', (tester) async {

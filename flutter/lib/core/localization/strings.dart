@@ -504,8 +504,6 @@ class Strings {
   String get trackingCancelledTitle => _('تم إلغاء الطلب', 'Order cancelled');
   String get trackingRejectedTitle => _('تعذّر قبول الطلب', 'The store could not take this order');
   String get trackingCancelledHint => _('لم يُخصم أي مبلغ منك', 'Nothing has been charged');
-  String trackingProgressPreparing(int n) => _('جارٍ تجهيز $n منتج', 'Preparing $n items');
-  String get trackingProgressWaiting => _('في انتظار بدء التجهيز', 'Waiting for preparation to start');
   String get trackingStatSarOnDelivery => _('ر.س عند الاستلام', 'SAR on delivery');
   String get trackingStatSarCash => _('ر.س نقدًا', 'SAR in cash');
   String get trackingStatItems => _('منتج', 'items');
@@ -526,7 +524,7 @@ class Strings {
   String get codTitle => _('الدفع عند الاستلام', 'Cash on delivery');
   String get codSubtitle => _('لا دفع إلكتروني — ادفع نقدًا عند الاستلام', 'No online payment — pay cash on delivery');
   String get codTipPreparing => _('لا حاجة لأي دفع الآن، سنذكّرك عند خروج طلبك للتوصيل', 'Nothing to pay now; we will remind you when it is on the way');
-  String codTipOnTheWay(String amount) => _('جهّز $amount ر.س نقدًا لتسليمها للمندوب', 'Have SAR $amount in cash ready for the driver');
+  String codTipOnTheWay(String amount) => _('جهّز $amount ر.س نقدًا — المندوب يحمل فكّة حتى 100 ر.س', 'Have SAR $amount in cash — the driver carries change up to SAR 100');
   String get paidCashTitle => _('تم الدفع نقدًا', 'Paid in cash');
   String paidCashSubtitle(String time) => _('استلم المندوب المبلغ · $time', 'The driver collected the amount · $time');
   String get deliverToLabel => _('التوصيل إلى', 'Deliver to');
@@ -537,7 +535,6 @@ class Strings {
         'online' => _('دفع إلكتروني', 'Online'),
         _ => _('الدفع في المتجر', 'Pay at the store'),
       };
-  String trackingProducts(int n) => _('المنتجات ($n)', 'Products ($n)');
 
   // Status (spec §19)
   String status(String value) => switch (value) {

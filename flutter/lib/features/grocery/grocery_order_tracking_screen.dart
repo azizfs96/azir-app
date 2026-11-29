@@ -12,7 +12,6 @@ import '../../core/localization/strings.dart';
 import '../../core/theme/app_theme.dart';
 import '../menu/delivery_tracking_card.dart';
 import '../menu/order_repository.dart';
-import '../menu/reorder_action.dart';
 import '../stores/data/store_repository.dart';
 import 'grocery_theme.dart';
 import 'grocery_widgets.dart';
@@ -58,7 +57,6 @@ int _stageOf(String status) => switch (status) {
 
 class _GroceryOrderTrackingScreenState extends ConsumerState<GroceryOrderTrackingScreen> {
   Timer? _poll;
-  bool _itemsOpen = false;
   bool _cancelling = false;
 
   bool get _moving => widget.order.status == 'out_for_delivery';
@@ -165,20 +163,12 @@ class _GroceryOrderTrackingScreenState extends ConsumerState<GroceryOrderTrackin
             ],
             const SizedBox(height: 16),
             _PaymentCard(order: order, stage: stage, s: s),
-            const SizedBox(height: 16),
-            _DetailsCard(
-              order: order,
-              s: s,
-              itemsOpen: _itemsOpen,
-              onToggleItems: () => setState(() => _itemsOpen = !_itemsOpen),
-            ),
-            if (order.status == 'completed' && order.storeToken != null) ...[
+            // The design shows the delivery details once the order has left
+            // the store (on the way / delivered); while preparing it ends at
+            // the cash card.
+            if (stage != 0) ...[
               const SizedBox(height: 16),
-              _WideButton(
-                label: s.orderAgain,
-                icon: Icons.replay_rounded,
-                onTap: () => reorderAndOpenCart(context, ref, order, s),
-              ),
+              _DetailsCard(order: order, s: s),
             ],
             if (order.status == 'placed') ...[
               const SizedBox(height: 16),
@@ -356,11 +346,6 @@ class _Hero extends StatelessWidget {
           Text(title, textAlign: TextAlign.center, style: Gr.text(24, weight: 800, color: terminalBad ? Gr.ink : Gr.primary, height: 1.25)),
           const SizedBox(height: 6),
           Text(hint, textAlign: TextAlign.center, style: Gr.text(13, color: Gr.ink3, height: 1.4)),
-          // The progress bar only once preparation has actually started.
-          if (stage == 0 && !placed && !terminalBad) ...[
-            const SizedBox(height: 14),
-            _PreparingProgress(order: order, placed: placed, s: s),
-          ],
           if (!terminalBad) ...[
             const SizedBox(height: 12),
             _Stats(order: order, stage: stage, tracking: tracking, s: s),
@@ -408,8 +393,9 @@ class _Illustration extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // The delivered picture is taller in the design (330×290); the others are 330×240.
     return AspectRatio(
-      aspectRatio: 330 / 240,
+      aspectRatio: stage == 2 ? 330 / 290 : 330 / 240,
       child: Container(
         decoration: BoxDecoration(color: Gr.bg, borderRadius: BorderRadius.circular(20)),
         clipBehavior: Clip.antiAlias,
@@ -485,82 +471,6 @@ class _FlourishPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _FlourishPainter old) => old.stage != stage;
-}
-
-/// "تم تجهيز … · 67%" — the store does not report per-item picking, so the bar
-/// follows the elapsed share of the store's own prep estimate (never claiming
-/// completion before the status says so).
-class _PreparingProgress extends StatelessWidget {
-  const _PreparingProgress({required this.order, required this.placed, required this.s});
-
-  final OrderResult order;
-  final bool placed;
-  final Strings s;
-
-  @override
-  Widget build(BuildContext context) {
-    double fraction = 0.05;
-    if (!placed) {
-      final start = order.acceptedAt ?? order.createdAt;
-      final expected = Duration(minutes: order.prepMinutes ?? 30);
-      if (start != null && expected.inMinutes > 0) {
-        final elapsed = DateTime.now().difference(start.toLocal());
-        fraction = (elapsed.inSeconds / expected.inSeconds).clamp(0.08, 0.9);
-      } else {
-        fraction = 0.3;
-      }
-    }
-    final count = order.items.fold<int>(0, (n, l) => n + l.quantity);
-    final pct = (fraction * 100).round();
-
-    return Container(
-      padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
-      decoration: BoxDecoration(color: Gr.bg, borderRadius: BorderRadius.circular(16)),
-      child: Column(
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(placed ? s.trackingProgressWaiting : s.trackingProgressPreparing(count), style: Gr.text(12, weight: 600)),
-              ),
-              Text('$pct%', style: Gr.text(13, weight: 800, color: Gr.primary)),
-            ],
-          ),
-          const SizedBox(height: 8),
-          LayoutBuilder(
-            builder: (_, c) {
-              final w = c.maxWidth;
-              final filled = w * fraction;
-              return SizedBox(
-                height: 14,
-                child: Stack(
-                  alignment: AlignmentDirectional.centerStart,
-                  children: [
-                    Container(height: 8, decoration: BoxDecoration(color: Gr.ink3.withValues(alpha: 0.18), borderRadius: BorderRadius.circular(4))),
-                    AnimatedContainer(
-                      duration: const Duration(milliseconds: 600),
-                      curve: Curves.easeOut,
-                      height: 8,
-                      width: filled,
-                      decoration: BoxDecoration(color: Gr.primary, borderRadius: BorderRadius.circular(4)),
-                    ),
-                    PositionedDirectional(
-                      start: (filled - 7).clamp(0, w - 14),
-                      child: Container(
-                        width: 14,
-                        height: 14,
-                        decoration: BoxDecoration(color: Gr.lime, shape: BoxShape.circle, border: Border.all(color: Gr.primary, width: 3)),
-                      ),
-                    ),
-                  ],
-                ),
-              );
-            },
-          ),
-        ],
-      ),
-    );
-  }
 }
 
 class _Stats extends StatelessWidget {
@@ -1108,12 +1018,10 @@ class _DashedBorderPainter extends CustomPainter {
 // ---------------------------------------------------------------------------
 
 class _DetailsCard extends StatelessWidget {
-  const _DetailsCard({required this.order, required this.s, required this.itemsOpen, required this.onToggleItems});
+  const _DetailsCard({required this.order, required this.s});
 
   final OrderResult order;
   final Strings s;
-  final bool itemsOpen;
-  final VoidCallback onToggleItems;
 
   @override
   Widget build(BuildContext context) {
@@ -1161,53 +1069,6 @@ class _DetailsCard extends StatelessWidget {
             const SizedBox(height: 14),
             Container(height: 1, color: Gr.ink3.withValues(alpha: 0.18)),
             const SizedBox(height: 6),
-          ],
-          if (order.items.isNotEmpty) ...[
-            InkWell(
-              key: const ValueKey('grocery-tracking-items'),
-              onTap: onToggleItems,
-              borderRadius: BorderRadius.circular(8),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 7),
-                child: Row(
-                  children: [
-                    Expanded(child: Text(s.trackingProducts(count), style: Gr.text(13, weight: 700))),
-                    Icon(itemsOpen ? Icons.expand_less_rounded : Icons.expand_more_rounded, size: 20, color: Gr.ink3),
-                  ],
-                ),
-              ),
-            ),
-            AnimatedSize(
-              duration: const Duration(milliseconds: 220),
-              curve: Curves.easeOut,
-              alignment: Alignment.topCenter,
-              child: itemsOpen
-                  ? Column(
-                      children: [
-                        for (final line in order.items)
-                          Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 5),
-                            child: Row(
-                              children: [
-                                Container(
-                                  width: 26,
-                                  height: 22,
-                                  alignment: Alignment.center,
-                                  decoration: BoxDecoration(color: Gr.bg, borderRadius: BorderRadius.circular(6)),
-                                  child: Text('${line.quantity}', style: Gr.text(11, weight: 800, color: Gr.primary)),
-                                ),
-                                const SizedBox(width: 10),
-                                Expanded(child: Text(line.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: Gr.text(13, weight: 600))),
-                                const SizedBox(width: 8),
-                                Text(Gr.price(line.lineTotal, s.sar), style: Gr.text(12, weight: 600, color: Gr.ink2)),
-                              ],
-                            ),
-                          ),
-                        const SizedBox(height: 4),
-                      ],
-                    )
-                  : const SizedBox(width: double.infinity),
-            ),
           ],
           row(s.subtotalWithCount(count), Gr.price(order.subtotal, s.sar)),
           if (order.deliveryFee > 0) row(s.deliveryFeeLabel, Gr.price(order.deliveryFee, s.sar)),
