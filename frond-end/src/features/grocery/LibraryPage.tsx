@@ -220,11 +220,22 @@ function Chip({ label, count, active, onClick }: { label: string; count?: number
   )
 }
 
+/** "Brand · 100 gm" with the unit kept left-to-right inside an Arabic line. */
+function Meta({ p }: { p: CatalogProduct }) {
+  if (!p.brand && !p.unit) return <>{p.category?.name_ar ?? '—'}</>
+  return (
+    <>
+      {p.brand}
+      {p.brand && p.unit && ' · '}
+      {p.unit && <bdi>{p.unit}</bdi>}
+    </>
+  )
+}
+
 function LibraryCard({ product: p, selected, onSelect, onAdd }: { product: CatalogProduct; selected: boolean; onSelect: () => void; onAdd: () => void }) {
   const t = useT()
   const L = t.grocery.library
   const inStore = p.menu_item_id != null
-  const meta = [p.brand, p.unit].filter(Boolean).join(' · ')
 
   return (
     <div className={cn('relative flex flex-col overflow-hidden rounded-2xl border bg-white transition-colors', selected ? 'border-fresh-700' : 'border-ink-200')}>
@@ -245,7 +256,7 @@ function LibraryCard({ product: p, selected, onSelect, onAdd }: { product: Catal
       </div>
       <div className="flex flex-1 flex-col p-3 pt-0">
         <div className="line-clamp-2 min-h-10 text-sm font-semibold text-ink-900">{p.name_ar}</div>
-        <div className="mt-0.5 truncate text-xs text-ink-500">{meta || p.category?.name_ar || '—'}</div>
+        <div className="mt-0.5 truncate text-xs text-ink-500"><Meta p={p} /></div>
         {p.suggested_price != null && (
           <div className="mt-1 text-[11px] text-ink-400">{L.suggested(p.suggested_price)} {t.common.currency}</div>
         )}
@@ -362,7 +373,7 @@ function AddModal({ products, onClose, onAdded }: { products: CatalogProduct[]; 
                 </div>
                 <div className="min-w-0 flex-1">
                   <div className="line-clamp-2 text-sm font-semibold text-ink-900">{p.name_ar}</div>
-                  <div className="truncate text-xs text-ink-500">{[p.brand, p.unit].filter(Boolean).join(' · ') || p.category?.name_ar || ''}</div>
+                  <div className="truncate text-xs text-ink-500"><Meta p={p} /></div>
                   <div className={cn('mt-2 grid gap-2', single ? 'grid-cols-3' : 'grid-cols-2')}>
                     <Input label={c.price} type="number" min={0} step="0.01" value={f.price} autoFocus={single}
                       error={fieldErrors[`${p.id}.price`]} onChange={(e) => set(p.id, 'price', e.target.value)} />
