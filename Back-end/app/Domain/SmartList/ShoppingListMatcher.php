@@ -18,10 +18,13 @@ use App\Models\Store;
  *      substituted; shown separately with the reason)
  *   4. nothing resembles the product             → unmatched
  *
- * A requested brand is honoured first; with no brand, several brands come
- * back as matches. A requested size is strict: a different size is only ever
- * an alternative. Sold-out matches are returned flagged, and a request whose
- * only matches are sold out is reported as unavailable.
+ * "Name agrees" is more than sharing a word: the product's head word must be
+ * the thing asked for (بيض بلدي answers بيض; a hair mask "with egg" does not),
+ * so category neighbours and long names that merely contain the word stay
+ * out. A requested brand is honoured first; with no brand, several brands
+ * come back as matches. A requested size is strict: a different size is only
+ * ever an alternative. Sold-out matches are returned flagged, and a request
+ * whose only matches are sold out is reported as unavailable.
  */
 final class ShoppingListMatcher
 {
@@ -29,11 +32,15 @@ final class ShoppingListMatcher
 
     public const MAX_ALTERNATIVES = 4;
 
+    /** Share of the request's words that must be found for a match. */
     private const HIGH = 0.8;
 
     private const RELEVANT = 0.6;
 
-    /** Keyword (synonym) hits are capped so they can never outrank the real name. */
+    /** Below this the product is not even offered as "similar". */
+    private const FLOOR = 0.5;
+
+    /** Synonym (keyword) hits are capped so they can never outrank the real name. */
     private const KEYWORD_CAP = 0.7;
 
     private const LARGE = ['كبير', 'كبيره', 'عائلي', 'عائليه', 'جامبو', 'large', 'big', 'family', 'jumbo', 'xl'];
@@ -67,15 +74,21 @@ final class ShoppingListMatcher
 
         $index = [];
         foreach ($items as $item) {
-            $brand = $item->catalogProduct?->brand;
-            $ar = ArabicText::tokens($item->name_ar);
-            $en = ArabicText::tokens((string) $item->name_en);
-            $brandTokens = ArabicText::tokens((string) $brand);
-            $all = array_values(array_unique([...$ar, ...$en, ...$brandTokens, ...ArabicText::tokens((string) $item->unit)]));
+            $brandTokens = ArabicText::tokens((string) $item->catalogProduct?->brand);
+            $ar = $this->nameTokens($item->name_ar, $brandTokens);
+            $en = $this->nameTokens((string) $item->name_en, $brandTokens);
+            $all = array_values(array_unique([
+                ...ArabicText::tokens($item->name_ar), ...ArabicText::tokens((string) $item->name_en),
+                ...$brandTokens, ...ArabicText::tokens((string) $item->unit),
+            ]));
             $index[] = [
                 'item' => $item,
                 'tokens' => $all,
                 'set' => array_fill_keys($all, true),
+                // The words that say what the product IS (brand, numbers, units removed).
+                'name' => $ar !== [] ? $ar : $en,
+                // Arabic names lead with the noun (حليب المراعي), English ones end with it (Almarai Milk).
+                'head' => array_values(array_unique([...array_slice($ar, 0, 2), ...array_slice($en, -2)])),
                 'brand' => $brandTokens,
                 'nameNorm' => ArabicText::normalize($item->name_ar.' '.$item->name_en),
                 'size' => self::parseSize((string) $item->unit) ?? self::parseSize($item->name_ar) ?? self::parseSize((string) $item->name_en),
@@ -92,7 +105,7 @@ final class ShoppingListMatcher
     {
         $brandTokens = $request->brand !== null ? ArabicText::tokens($request->brand) : [];
         $nameTokens = $this->nameTokens($request->name, $brandTokens);
-        $keywordPhrases = array_map(fn ($k) => $this->nameTokens($k, $brandTokens), $request->keywords);
+        $keywordPhrases = array_values(array_filter(array_map(fn ($k) => $this->nameTokens($k, $brandTokens), $request->keywords)));
         $attributeTokens = $this->nameTokens(implode(' ', $request->attributes), $brandTokens);
         $requestedSize = $request->size !== null ? (self::parseSize($request->size) ?? self::descriptiveSize($request->size)) : null;
         $nameNorm = implode(' ', $nameTokens);
@@ -108,47 +121,60 @@ final class ShoppingListMatcher
                 continue;
             }
 
-            $name = $nameTokens === [] ? 0.0 : $this->phraseScore($nameTokens, $entry);
+            $stats = $nameTokens === [] ? ['recall' => 0.0, 'coverage' => 0.0, 'head' => false] : $this->stats($nameTokens, $entry);
             foreach ($keywordPhrases as $phrase) {
-                if ($phrase !== []) {
-                    $name = max($name, min(self::KEYWORD_CAP, $this->phraseScore($phrase, $entry)));
+                $k = $this->stats($phrase, $entry);
+                $k['recall'] = min(self::KEYWORD_CAP, $k['recall']);
+                if ($k['recall'] > $stats['recall'] || ($k['recall'] === $stats['recall'] && $k['head'] && ! $stats['head'])) {
+                    $stats = $k;
                 }
             }
-            if ($name < self::RELEVANT) {
+            $recall = $stats['recall'];
+            if ($recall < self::FLOOR) {
+                continue;
+            }
+            // The word appears somewhere inside a long name about something else.
+            if (! $stats['head'] && $stats['coverage'] < 0.25) {
                 continue;
             }
             if ($nameNorm !== '' && mb_strlen($nameNorm) >= 4 && str_contains($entry['nameNorm'], $nameNorm)) {
-                $name = min(1.0, $name + 0.1);
+                $recall = min(1.0, $recall + 0.1);
             }
 
-            $brandOk = null; // null = no brand requested
-            if ($brandTokens !== []) {
-                $brandOk = $this->allMatch($brandTokens, $entry);
-            }
-
-            $sizeOk = null; // null = no size requested or cannot be compared
-            if ($requestedSize !== null) {
-                $sizeOk = $this->compareSize($requestedSize, $entry);
-            }
-
+            $brandOk = $brandTokens !== [] ? $this->allMatch($brandTokens, $entry) : null;
+            $sizeOk = $requestedSize !== null ? $this->compareSize($requestedSize, $entry) : null;
             $attr = $attributeTokens !== [] && $this->anyMatch($attributeTokens, $entry) ? 0.05 : 0.0;
-            $score = round($name * 0.65 + ($brandOk === true ? 0.2 : 0) + ($sizeOk === true ? 0.15 : 0) + $attr, 3);
 
+            $score = round(
+                $recall * 0.5 + $stats['coverage'] * 0.15 + ($stats['head'] ? 0.1 : 0)
+                + ($brandOk === true ? 0.15 : 0) + ($sizeOk === true ? 0.1 : 0) + $attr,
+                3,
+            );
+
+            if ($recall < self::RELEVANT) {
+                // Only part of the name agrees (حليب طازج ↔ حليب نادك): offer, do not match.
+                $alternatives[] = ['entry' => $entry, 'score' => $score, 'reason' => 'similar'];
+
+                continue;
+            }
             if ($brandOk === false || $sizeOk === false) {
                 $alternatives[] = ['entry' => $entry, 'score' => $score, 'reason' => $brandOk === false ? 'brand' : 'size'];
 
                 continue;
             }
 
-            $high = $name >= self::HIGH
+            $anchored = $stats['head'] || $stats['coverage'] >= 0.5;
+            $high = $recall >= self::HIGH
+                && $anchored
                 && ($brandOk === null || $brandOk === true)
                 && ($requestedSize === null || $sizeOk === true);
             $matches[] = ['entry' => $entry, 'score' => $score, 'confidence' => $high ? 'high' : 'medium'];
         }
 
-        usort($matches, fn ($a, $b) => [$b['confidence'] === 'high', $b['score'], $b['entry']['orderable'], -$b['entry']['item']->price]
-            <=> [$a['confidence'] === 'high', $a['score'], $a['entry']['orderable'], -$a['entry']['item']->price]);
-        usort($alternatives, fn ($a, $b) => [$b['entry']['orderable'], $b['score']] <=> [$a['entry']['orderable'], $a['score']]);
+        usort($matches, fn ($a, $b) => [$b['confidence'] === 'high', $b['entry']['orderable'], $b['score'], -$b['entry']['item']->price]
+            <=> [$a['confidence'] === 'high', $a['entry']['orderable'], $a['score'], -$a['entry']['item']->price]);
+        usort($alternatives, fn ($a, $b) => [$b['entry']['orderable'], $b['reason'] !== 'similar', $b['score']]
+            <=> [$a['entry']['orderable'], $a['reason'] !== 'similar', $a['score']]);
 
         $matches = array_slice($matches, 0, self::MAX_MATCHES);
         $alternatives = array_slice($alternatives, 0, self::MAX_ALTERNATIVES);
@@ -191,7 +217,7 @@ final class ShoppingListMatcher
         return (new MenuItemResource($item))->resolve();
     }
 
-    /** Product-name tokens: no numbers, no unit words, no brand words. */
+    /** Product-name tokens: no numbers, no unit words, no brand words, no size adjectives. */
     private function nameTokens(string $text, array $brandTokens): array
     {
         return array_values(array_filter(
@@ -204,17 +230,46 @@ final class ShoppingListMatcher
         ));
     }
 
-    /** Share of the phrase's tokens found in the product (exact or fuzzy). */
-    private function phraseScore(array $tokens, array $entry): float
+    /**
+     * How well a phrase describes the product:
+     *  recall   — share of the phrase's words found in the product,
+     *  coverage — share of the product's own name words the phrase accounts for,
+     *  head     — the phrase names the product's head word (what it IS).
+     *
+     * @return array{recall: float, coverage: float, head: bool}
+     */
+    private function stats(array $tokens, array $entry): array
     {
         $hits = 0;
+        $head = false;
         foreach ($tokens as $t) {
             if ($this->tokenMatches($t, $entry)) {
                 $hits++;
             }
+            if (! $head) {
+                foreach ($entry['head'] as $h) {
+                    if ($this->same($t, $h)) {
+                        $head = true;
+                        break;
+                    }
+                }
+            }
+        }
+        $covered = 0;
+        foreach ($entry['name'] as $n) {
+            foreach ($tokens as $t) {
+                if ($this->same($t, $n)) {
+                    $covered++;
+                    break;
+                }
+            }
         }
 
-        return $hits / count($tokens);
+        return [
+            'recall' => $hits / count($tokens),
+            'coverage' => $entry['name'] === [] ? 0.0 : $covered / count($entry['name']),
+            'head' => $head,
+        ];
     }
 
     private function allMatch(array $tokens, array $entry): bool
@@ -244,11 +299,31 @@ final class ShoppingListMatcher
         if (isset($entry['set'][$token])) {
             return true;
         }
+        foreach (ArabicText::SYNONYMS[$token] ?? [] as $syn) {
+            if (isset($entry['set'][ArabicText::normalize($syn)])) {
+                return true;
+            }
+        }
         if (mb_strlen($token) < 3) {
             return false;
         }
         foreach ($entry['tokens'] as $candidate) {
             if (ArabicText::similar($token, $candidate)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /** Two single tokens name the same word (exact, synonym, or fuzzy). */
+    private function same(string $a, string $b): bool
+    {
+        if ($a === $b || ArabicText::similar($a, $b)) {
+            return true;
+        }
+        foreach (ArabicText::SYNONYMS[$a] ?? [] as $syn) {
+            if (ArabicText::normalize($syn) === $b) {
                 return true;
             }
         }

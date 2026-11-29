@@ -123,8 +123,15 @@ final class HeuristicListParser
                     continue;
                 }
                 if ($next !== null && isset(self::PACK_UNITS[$next])) {
-                    $quantity = max(1, (int) round($number));
-                    $unit = self::PACK_UNITS[$next];
+                    $pack = self::PACK_UNITS[$next];
+                    // "بيض 30 حبة" (pieces, after the name) is the pack count; "3 علب تونة"
+                    // or "مياه 2 كرتون" is how many to buy.
+                    if ($seenName && $pack === 'piece') {
+                        $size = (int) round($number).' pcs';
+                    } else {
+                        $quantity = max(1, (int) round($number));
+                        $unit = $pack;
+                    }
                     $i++;
                     continue;
                 }
