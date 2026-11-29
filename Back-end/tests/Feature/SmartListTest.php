@@ -67,6 +67,9 @@ class SmartListTest extends TestCase
         $mk('eggs', ['name_ar' => 'بيض أبيض', 'name_en' => 'White Eggs', 'unit' => '30 حبة', 'price' => 19.5]);
         $mk('water', ['name_ar' => 'مياه نوفا', 'name_en' => 'Nova Water', 'unit' => '40 × 330 مل', 'price' => 16]);
         $mk('tomato', ['name_ar' => 'طماطم', 'name_en' => 'Tomato', 'unit' => '1 كجم', 'price' => 4.5]);
+        // Made OF rice, cheaper than any rice bag — must never outrank the bags for "أرز".
+        $mk('noodles', ['name_ar' => 'شعيرية أرز', 'name_en' => 'Rice Vermicelli', 'unit' => '200 جم', 'price' => 3]);
+        $mk('plainRice', ['name_ar' => 'أرز مصري', 'name_en' => 'Egyptian Rice', 'unit' => '1 كجم', 'price' => 8]);
         $mk('inactive', ['name_ar' => 'حليب السعودية', 'unit' => '2 لتر', 'is_active' => false]);
 
         app(TenantContext::class)->setTenant(null);
@@ -138,7 +141,8 @@ class SmartListTest extends TestCase
         // 2. Size discriminates between the two rice bags.
         $rice = $items['أرز'];
         $this->assertSame([$this->p['rice5']->id], $this->ids($rice['matches']));
-        $this->assertSame([$this->p['rice10']->id], $this->ids($rice['alternatives']));
+        $this->assertSame($this->p['rice10']->id, $rice['alternatives'][0]['item']['id']);
+        $this->assertSame('size', $rice['alternatives'][0]['reason']);
 
         // 3. Brand only.
         $this->assertSame($this->p['oil']->id, $items['زيت']['matches'][0]['item']['id']);
@@ -253,6 +257,17 @@ class SmartListTest extends TestCase
         $this->assertSame([], $res->json('items.0.alternatives'));
         $this->assertSame(1, $res->json('summary.unmatched'));
         $this->assertSame(1, $res->json('summary.matched'));
+    }
+
+    public function test_a_bare_product_word_ranks_the_product_itself_above_things_made_of_it(): void
+    {
+        config(['services.openai.key' => null]);
+
+        $ids = $this->ids($this->postJson($this->url(), ['text' => 'ارز'])->assertOk()->json('items.0.matches'));
+
+        $bags = [$this->p['rice5']->id, $this->p['rice10']->id, $this->p['plainRice']->id];
+        $this->assertEqualsCanonicalizing($bags, array_slice($ids, 0, 3), 'the rice bags come first');
+        $this->assertSame($this->p['noodles']->id, $ids[3], 'rice noodles are still offered, but after every bag');
     }
 
     public function test_a_barcode_in_the_list_hits_the_exact_product(): void
@@ -402,7 +417,7 @@ class SmartListTest extends TestCase
 
         $matches = $this->postJson($this->url(), ['text' => 'موز'])->assertOk()->json('items.0.matches');
 
-        $this->assertCount(4, $matches);
-        $this->assertSame(4, count(array_unique($this->ids($matches))));
+        $this->assertCount(6, $matches);
+        $this->assertSame(6, count(array_unique($this->ids($matches))));
     }
 }

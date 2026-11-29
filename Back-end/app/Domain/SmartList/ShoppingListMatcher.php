@@ -28,7 +28,7 @@ use App\Models\Store;
  */
 final class ShoppingListMatcher
 {
-    public const MAX_MATCHES = 4;
+    public const MAX_MATCHES = 6;
 
     public const MAX_ALTERNATIVES = 4;
 
@@ -98,8 +98,13 @@ final class ShoppingListMatcher
                 'set' => array_fill_keys($all, true),
                 // The words that say what the product IS (brand, numbers, units removed).
                 'name' => $ar !== [] ? $ar : $en,
-                // Arabic names lead with the noun (حليب المراعي), English ones end with it (Almarai Milk).
-                'head' => array_values(array_unique([...array_slice($ar, 0, 2), ...array_slice($en, -2)])),
+                // Arabic names lead with the noun (حليب المراعي), English ones end
+                // with it (Almarai Milk). Position 0 is the noun itself; position 1
+                // is the next word — "شعيرية أرز" has أرز there and is rice NOODLES.
+                'head' => [
+                    array_values(array_unique([...array_slice($ar, 0, 1), ...array_slice($en, -1)])),
+                    array_values(array_unique([...array_slice($ar, 1, 1), ...array_slice(array_slice($en, 0, -1), -1)])),
+                ],
                 'brand' => $brandTokens,
                 'nameNorm' => ArabicText::normalize($item->name_ar.' '.$item->name_en),
                 'size' => self::parseSize((string) $item->unit) ?? self::parseSize($item->name_ar) ?? self::parseSize((string) $item->name_en),
@@ -175,7 +180,7 @@ final class ShoppingListMatcher
                 continue;
             }
 
-            $stats = $nameTokens === [] ? ['recall' => 0.0, 'coverage' => 0.0, 'head' => false] : $this->stats($nameTokens, $entry);
+            $stats = $nameTokens === [] ? ['recall' => 0.0, 'coverage' => 0.0, 'head' => false, 'headPos' => null] : $this->stats($nameTokens, $entry);
             foreach ($keywordPhrases as $phrase) {
                 $k = $this->stats($phrase, $entry);
                 $k['recall'] = min(self::KEYWORD_CAP, $k['recall']);
@@ -199,8 +204,10 @@ final class ShoppingListMatcher
             $sizeOk = $requestedSize !== null ? $this->compareSize($requestedSize, $entry) : null;
             $attr = $attributeTokens !== [] && $this->anyMatch($attributeTokens, $entry) ? 0.05 : 0.0;
 
+            // "أرز" leads "أرز بسمتي" (the product IS rice) well ahead of "شعيرية أرز" (made of rice).
+            $headBonus = match ($stats['headPos']) { 0 => 0.12, 1 => 0.04, default => 0.0 };
             $score = round(
-                $recall * 0.5 + $stats['coverage'] * 0.15 + ($stats['head'] ? 0.1 : 0)
+                $recall * 0.5 + $stats['coverage'] * 0.15 + $headBonus
                 + ($brandOk === true ? 0.15 : 0) + ($sizeOk === true ? 0.1 : 0) + $attr,
                 3,
             );
@@ -295,20 +302,24 @@ final class ShoppingListMatcher
     private function stats(array $tokens, array $entry): array
     {
         $hits = 0;
-        $head = false;
+        $headPos = null; // 0 = the product's own noun, 1 = the word after it
         foreach ($tokens as $t) {
             if ($this->tokenMatches($t, $entry)) {
                 $hits++;
             }
-            if (! $head) {
-                foreach ($entry['head'] as $h) {
+            foreach ($entry['head'] as $pos => $words) {
+                if ($headPos !== null && $headPos <= $pos) {
+                    continue;
+                }
+                foreach ($words as $h) {
                     if ($this->same($t, $h)) {
-                        $head = true;
+                        $headPos = $pos;
                         break;
                     }
                 }
             }
         }
+        $head = $headPos !== null;
         $covered = 0;
         foreach ($entry['name'] as $n) {
             foreach ($tokens as $t) {
@@ -323,6 +334,7 @@ final class ShoppingListMatcher
             'recall' => $hits / count($tokens),
             'coverage' => $entry['name'] === [] ? 0.0 : $covered / count($entry['name']),
             'head' => $head,
+            'headPos' => $headPos,
         ];
     }
 
