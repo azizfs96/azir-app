@@ -62,10 +62,15 @@ final class HeuristicListParser
         return $items;
     }
 
+    /**
+     * Product words that genuinely start with و — never split "بسكويت وافل"
+     * into biscuits and "افل".
+     */
+    private const WAW_WORDS = ['وافل', 'ورق', 'ورد', 'وردي', 'وساده', 'وسائد', 'وجبه', 'وجبات', 'ويفر', 'ولاعه', 'ولاعات', 'وول', 'وايت', 'واقي', 'وعاء', 'وجه', 'وسط', 'وسيط', 'وحده', 'وحدات', 'واحد', 'واحده', 'وزن', 'وايبس', 'ويسكاس', 'ويلنس', 'وانا', 'ودي'];
+
     /** @return string[] */
     private function split(string $text): array
     {
-        $hasSeparators = (bool) preg_match('/[\n\r;؛,،]|\.\s|\s+و\s+|\s+and\s+/u', $text);
         $parts = preg_split('/[\n\r;؛,،]+|\.(?=\s|$)|\s+و(?=\s)|\s+and\s+|\s+\+\s+|\s+-\s+/u', $text) ?: [];
         $out = [];
         foreach ($parts as $p) {
@@ -73,18 +78,41 @@ final class HeuristicListParser
             if ($p === '') {
                 continue;
             }
-            // "حليب وخبز وبيض" — a one-line list glued with و. Only when there are no
-            // real separators, so product names like "بسكويت وافل" stay whole.
-            $sub = $hasSeparators ? [$p] : (preg_split('/\s+(?=و\p{L}{2,})/u', $p) ?: [$p]);
-            foreach ($sub as $s) {
+            // "بيبسي وشطه" / "حليب وخبز وبيض": a conjunction glued to the next
+            // product. Split before it unless the word itself starts with و.
+            $sub = preg_split('/\s+(?=و\p{L}{2,})/u', $p) ?: [$p];
+            $merged = [];
+            foreach ($sub as $i => $s) {
                 $s = trim($s);
-                if ($s !== '') {
-                    $out[] = $s;
+                if ($s === '') {
+                    continue;
                 }
+                $first = ArabicText::normalize(explode(' ', $s, 2)[0]);
+                $isWawWord = $i > 0 && (in_array($first, self::WAW_WORDS, true) || in_array(mb_substr($first, 1), ['', 'و'], true));
+                if ($isWawWord && $merged !== []) {
+                    $merged[count($merged) - 1] .= ' '.$s;
+                } else {
+                    $merged[] = $s;
+                }
+            }
+            foreach ($merged as $s) {
+                $out[] = $s;
             }
         }
 
         return $out;
+    }
+
+    /** @return string[] */
+    public static function wawWords(): array
+    {
+        return self::WAW_WORDS;
+    }
+
+    /** True when the text carries no list punctuation or conjunctions at all. */
+    public static function hasSeparators(string $text): bool
+    {
+        return (bool) preg_match('/[\n\r;؛,،]|\.\s|\s+و\s+|\s+and\s+|\s+و\p{L}{2,}/u', $text);
     }
 
     private function piece(string $piece): ?RequestedItem

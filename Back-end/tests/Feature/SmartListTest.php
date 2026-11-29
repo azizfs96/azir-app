@@ -77,6 +77,9 @@ class SmartListTest extends TestCase
         $mk('indomie', ['name_ar' => 'اندومي شعيرية بنكهة الدجاج', 'name_en' => 'Indomie Chicken Noodles', 'unit' => '70 جم', 'price' => 1.5, 'catalog_product_id' => $indomie->id]);
         $mk('appleDrink', ['name_ar' => 'مشروب شعير بنكهة التفاح', 'name_en' => 'Apple Flavoured Malt Drink', 'unit' => '330 مل', 'price' => 3]);
         $mk('apple', ['name_ar' => 'تفاح أحمر', 'name_en' => 'Red Apple', 'unit' => '1 كجم', 'price' => 8.95]);
+        $mk('pepsi', ['name_ar' => 'بيبسي', 'name_en' => 'Pepsi', 'unit' => '330 مل', 'price' => 2.5]);
+        $mk('hotSauce', ['name_ar' => 'شطة حارة', 'name_en' => 'Hot Sauce', 'unit' => '88 مل', 'price' => 6]);
+        $mk('waffle', ['name_ar' => 'بسكويت وافل بالشوكولاتة', 'name_en' => 'Chocolate Waffle Biscuits', 'unit' => '50 جم', 'price' => 4]);
         $mk('inactive', ['name_ar' => 'حليب السعودية', 'unit' => '2 لتر', 'is_active' => false]);
 
         app(TenantContext::class)->setTenant(null);
@@ -328,6 +331,35 @@ class SmartListTest extends TestCase
         $dozen = $this->postJson($this->url(), ['text' => 'دزينة بيض'])->assertOk()->json('items.0');
         $this->assertSame('12 pcs', $dozen['request']['size']);
         $this->assertSame(1, $dozen['request']['quantity']);
+    }
+
+    public function test_horizontal_lists_with_glued_or_missing_conjunctions_are_split(): void
+    {
+        config(['services.openai.key' => null]);
+
+        // "و" glued to the next word.
+        $glued = $this->postJson($this->url(), ['text' => 'بيبسي وشطه'])->assertOk()->json('items');
+        $this->assertCount(2, $glued);
+        $this->assertSame($this->p['pepsi']->id, $glued[0]['matches'][0]['item']['id']);
+        $this->assertSame($this->p['hotSauce']->id, $glued[1]['matches'][0]['item']['id']);
+
+        // Spaces around the و.
+        $this->assertCount(2, $this->postJson($this->url(), ['text' => 'بيبسي و شطه'])->assertOk()->json('items'));
+
+        // No punctuation at all: fall back to one product per word when the whole phrase finds nothing.
+        $bare = $this->postJson($this->url(), ['text' => 'بيبسي شطه موز'])->assertOk()->json('items');
+        $this->assertCount(3, $bare);
+        $this->assertSame([$this->p['pepsi']->id, $this->p['hotSauce']->id, $this->p['banana']->id], array_map(fn ($r) => $r['matches'][0]['item']['id'], $bare));
+
+        // …but a real multi-word product is never torn apart.
+        $toast = $this->postJson($this->url(), ['text' => 'خبز توست'])->assertOk()->json('items');
+        $this->assertCount(1, $toast);
+        $this->assertSame($this->p['toast']->id, $toast[0]['matches'][0]['item']['id']);
+
+        // A product that starts with و keeps its name.
+        $waffle = $this->postJson($this->url(), ['text' => 'بسكويت وافل، حليب'])->assertOk()->json('items');
+        $this->assertCount(2, $waffle);
+        $this->assertSame($this->p['waffle']->id, $waffle[0]['matches'][0]['item']['id']);
     }
 
     public function test_a_barcode_in_the_list_hits_the_exact_product(): void

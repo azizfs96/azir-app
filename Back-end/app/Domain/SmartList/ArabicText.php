@@ -109,9 +109,10 @@ final class ArabicText
             } elseif (mb_strlen($w) > 3 && str_starts_with($w, 'ال')) {
                 $w = mb_substr($w, 2);
             } elseif (mb_strlen($w) > 3 && str_starts_with($w, 'و') && ! isset(self::SYNONYMS[$w])) {
-                // "وحليب" → "حليب", but only for words we know, so "وافل" survives.
+                // "وحليب" → "حليب", "وشطه" → "شطه": a glued conjunction. Words that
+                // really start with و (وافل, ورق) are known to the parser's list.
                 $bare = mb_substr($w, 1);
-                if (isset(self::SYNONYMS[$bare])) {
+                if (isset(self::SYNONYMS[$bare]) || ! in_array($w, HeuristicListParser::wawWords(), true)) {
                     $w = $bare;
                 }
             }

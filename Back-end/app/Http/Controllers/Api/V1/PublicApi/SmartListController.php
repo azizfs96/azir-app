@@ -70,6 +70,21 @@ class SmartListController extends Controller
         }
 
         $results = $this->matcher->match($store, $list->items);
+
+        // "بيبسي شطه حليب" — several products typed in one breath with no
+        // punctuation. When the whole phrase matched nothing, try each word as
+        // its own product; keep the split only if it actually finds things.
+        if ($list->source === 'heuristic' && count($results) === 1 && $results[0]['status'] === 'unmatched'
+            && ! HeuristicListParser::hasSeparators($text)) {
+            $words = array_values(array_filter(ArabicText::tokens($text), fn ($w) => ! ArabicText::isNumber($w)));
+            if (count($words) >= 2 && count($words) <= 8) {
+                $perWord = $this->matcher->match($store, $this->heuristic->parse(implode("\n", $words)));
+                if (count(array_filter($perWord, fn ($r) => $r['status'] !== 'unmatched')) >= 2) {
+                    $results = $perWord;
+                }
+            }
+        }
+
         $counts = ['matched' => 0, 'unavailable' => 0, 'alternative' => 0, 'unmatched' => 0];
         foreach ($results as $r) {
             $counts[$r['status']]++;
