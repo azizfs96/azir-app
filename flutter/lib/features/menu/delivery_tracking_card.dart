@@ -151,7 +151,7 @@ class _DeliveryTrackingCardState extends ConsumerState<DeliveryTrackingCard> {
           if (showMap)
             SizedBox(
               height: 200,
-              child: _TrackingMap(points: points, driver: driverPoint, origin: origin, dest: dest, heading: tracking.driverHeading),
+              child: TrackingMap(points: points, driver: driverPoint, origin: origin, dest: dest, heading: tracking.driverHeading),
             ),
           Padding(
             padding: const EdgeInsets.all(14),
@@ -213,8 +213,10 @@ class _DeliveryTrackingCardState extends ConsumerState<DeliveryTrackingCard> {
   }
 }
 
-class _TrackingMap extends StatefulWidget {
-  const _TrackingMap({required this.points, required this.driver, required this.origin, required this.dest, required this.heading});
+/// The live map: store pin, home pin, and the driver's arrow following their
+/// heading. Shared by the restaurant driver card and the supermarket tracker.
+class TrackingMap extends StatefulWidget {
+  const TrackingMap({super.key, required this.points, required this.driver, required this.origin, required this.dest, required this.heading});
 
   final List<LatLng> points;
   final LatLng? driver;
@@ -223,15 +225,15 @@ class _TrackingMap extends StatefulWidget {
   final int? heading;
 
   @override
-  State<_TrackingMap> createState() => _TrackingMapState();
+  State<TrackingMap> createState() => _TrackingMapState();
 }
 
-class _TrackingMapState extends State<_TrackingMap> {
+class _TrackingMapState extends State<TrackingMap> {
   final _controller = MapController();
   bool _fitted = false;
 
   @override
-  void didUpdateWidget(covariant _TrackingMap old) {
+  void didUpdateWidget(covariant TrackingMap old) {
     super.didUpdateWidget(old);
     // Follow the driver without fighting the customer's own panning: re-fit
     // only when the set of pins changes (driver appeared), not on every tick.

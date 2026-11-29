@@ -487,6 +487,58 @@ class Strings {
   String get smartListFailed => _('تعذّر قراءة القائمة. تحقق من الاتصال وحاول مرة أخرى.', 'Could not read the list. Check your connection and try again.');
   String get smartListPriceNote => _('الأسعار والتوفر من المتجر الآن، ويُعاد التحقق عند إتمام الطلب.', 'Prices and stock are live and re-checked at checkout.');
 
+  // Supermarket order tracking (the owner's Figma "Order Tracking" frames).
+  String trackingOrderLine(String ref, String when) => _('طلب #$ref · $when', 'Order #$ref · $when');
+  String get yesterday => _('أمس', 'Yesterday');
+  String get trackingHelp => _('مساعدة', 'Help');
+  String get trackingHelpTitle => _('تحتاج مساعدة؟', 'Need help?');
+  String get trackingPlacedTitle => _('استلمنا طلبك', 'We have your order');
+  String get trackingPlacedHint => _('سيبدأ المتجر تجهيز طلبك خلال لحظات', 'The store will start preparing it shortly');
+  String get trackingPreparingTitle => _('نجهّز طلبك بكل حب', 'Preparing your order with care');
+  String get trackingPreparingHint => _('فريقنا يختار لك أطيب المنتجات ويغلّفها بعناية لتصلك طازجة', 'Our team is picking the best products and packing them fresh for you');
+  String get trackingOnTheWayTitle => _('طلبك في الطريق إليك', 'Your order is on its way');
+  String get trackingOnTheWayHintCash => _('انطلق المندوب من المتجر، جهّز المبلغ نقدًا لاستلام طلبك', 'The driver has left the store. Have the cash ready');
+  String get trackingOnTheWayHint => _('انطلق المندوب من المتجر وسيصلك قريبًا', 'The driver has left the store and will be with you soon');
+  String get trackingDeliveredTitle => _('وصل طلبك بالسلامة!', 'Your order has arrived!');
+  String get trackingDeliveredHint => _('تم تسليم طلبك، بالهناء والعافية', 'Delivered. Enjoy!');
+  String get trackingCancelledTitle => _('تم إلغاء الطلب', 'Order cancelled');
+  String get trackingRejectedTitle => _('تعذّر قبول الطلب', 'The store could not take this order');
+  String get trackingCancelledHint => _('لم يُخصم أي مبلغ منك', 'Nothing has been charged');
+  String trackingProgressPreparing(int n) => _('جارٍ تجهيز $n منتج', 'Preparing $n items');
+  String get trackingProgressWaiting => _('في انتظار بدء التجهيز', 'Waiting for preparation to start');
+  String get trackingStatSarOnDelivery => _('ر.س عند الاستلام', 'SAR on delivery');
+  String get trackingStatSarCash => _('ر.س نقدًا', 'SAR in cash');
+  String get trackingStatItems => _('منتج', 'items');
+  String get trackingStatExpected => _('الوقت المتوقع', 'Expected time');
+  String get trackingStatArrival => _('موعد الوصول', 'Arrival time');
+  String get trackingStatApprox => _('تقريبًا للوصول', 'until arrival');
+  String get trackingStatDuration => _('مدة التوصيل', 'Delivery time');
+  String minutesShort(int n) => _('$n د', '$n min');
+  String minutesRange(int a, int b) => _('$a–$b د', '$a–$b min');
+  String get trackingStatusTitle => _('حالة الطلب', 'Order status');
+  /// The third step as the design words it ("تم التوصيل"), distinct from the
+  /// list badge's "تم الإيصال".
+  String get trackingStepDelivered => _('تم التوصيل', 'Delivered');
+  String trackingStageOf(int n, int total) => _('المرحلة $n من $total', 'Step $n of $total');
+  String get driverRole => _('مندوب التوصيل', 'Delivery driver');
+  String get callDriver => _('اتصال بالمندوب', 'Call the driver');
+  String get messageDriver => _('مراسلة المندوب', 'Message the driver');
+  String get codTitle => _('الدفع عند الاستلام', 'Cash on delivery');
+  String get codSubtitle => _('لا دفع إلكتروني — ادفع نقدًا عند الاستلام', 'No online payment — pay cash on delivery');
+  String get codTipPreparing => _('لا حاجة لأي دفع الآن، سنذكّرك عند خروج طلبك للتوصيل', 'Nothing to pay now; we will remind you when it is on the way');
+  String codTipOnTheWay(String amount) => _('جهّز $amount ر.س نقدًا لتسليمها للمندوب', 'Have SAR $amount in cash ready for the driver');
+  String get paidCashTitle => _('تم الدفع نقدًا', 'Paid in cash');
+  String paidCashSubtitle(String time) => _('استلم المندوب المبلغ · $time', 'The driver collected the amount · $time');
+  String get deliverToLabel => _('التوصيل إلى', 'Deliver to');
+  String subtotalWithCount(int n) => _('المجموع الفرعي ($n منتج)', 'Subtotal ($n items)');
+  String get paymentMethodLabel => _('طريقة الدفع', 'Payment method');
+  String paymentMethodShort(String method) => switch (method) {
+        'cash_on_delivery' => _('نقدًا عند الاستلام', 'Cash on delivery'),
+        'online' => _('دفع إلكتروني', 'Online'),
+        _ => _('الدفع في المتجر', 'Pay at the store'),
+      };
+  String trackingProducts(int n) => _('المنتجات ($n)', 'Products ($n)');
+
   // Status (spec §19)
   String status(String value) => switch (value) {
         'pending' => _('بالانتظار', 'Pending'),

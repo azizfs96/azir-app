@@ -12,6 +12,7 @@ import '../../core/widgets/riyal_price.dart';
 import '../../core/widgets/skeleton.dart';
 import '../../core/widgets/top_banner.dart';
 import '../stores/data/store_repository.dart';
+import '../grocery/grocery_order_tracking_screen.dart';
 import '../grocery/grocery_theme.dart';
 import 'delivery_tracking_card.dart';
 import 'order_repository.dart';
@@ -96,11 +97,36 @@ class _OrderStatusScreenState extends ConsumerState<OrderStatusScreen> with Widg
     super.dispose();
   }
 
+  Future<void> _cancelOrder() async {
+    await ref.read(orderRepositoryProvider).cancel(widget.orderId);
+    ref.invalidate(orderProvider(widget.orderId));
+    invalidateOrderCaches(ref);
+  }
+
   @override
   Widget build(BuildContext context) {
     final orderId = widget.orderId;
     final s = Strings.of(context);
     final order = ref.watch(orderProvider(orderId));
+
+    // A supermarket order gets the grocery template's own tracker (the owner's
+    // Figma "Order Tracking" design). Polling, the just-placed banner and the
+    // cancel action stay here; only the presentation differs.
+    final grocery = order.value;
+    if (grocery != null && grocery.isGrocery) {
+      if (widget.justPlaced && !_placedBannerShown && grocery.status == 'placed') {
+        _placedBannerShown = true;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted) return;
+          showTopBanner(context, title: s.orderPlaced, message: s.orderReceivedHint);
+        });
+      }
+      return GroceryOrderTrackingScreen(
+        order: grocery,
+        onRefresh: () async => ref.invalidate(orderProvider(orderId)),
+        onCancel: _cancelOrder,
+      );
+    }
 
     return Scaffold(
       backgroundColor: AppColors.cream,
@@ -194,11 +220,7 @@ class _OrderStatusScreenState extends ConsumerState<OrderStatusScreen> with Widg
               if (data.status == 'completed') const SizedBox(height: 12),
               if (data.status == 'placed')
                 OutlinedButton(
-                  onPressed: () async {
-                    await ref.read(orderRepositoryProvider).cancel(orderId);
-                    ref.invalidate(orderProvider(orderId));
-                    invalidateOrderCaches(ref);
-                  },
+                  onPressed: _cancelOrder,
                   style: OutlinedButton.styleFrom(
                     foregroundColor: AppColors.bad,
                     side: const BorderSide(color: AppColors.badSoft),
