@@ -86,7 +86,8 @@ void main() {
     await pump(tester, order('placed'));
 
     expect(find.text('استلمنا طلبك'), findsOneWidget);
-    expect(find.text('المرحلة 1 من 3'), findsOneWidget);
+    expect(find.text('حالة الطلب'), findsNothing, reason: 'the steps live inside the hero card, without a header');
+    expect(find.text('جاري التحضير'), findsWidgets);
     expect(find.textContaining('في انتظار'), findsNothing, reason: 'no progress bar before preparation starts');
     await reveal(tester, find.text('الدفع عند الاستلام'));
     expect(find.text('لا حاجة لأي دفع الآن، سنذكّرك عند خروج طلبك للتوصيل'), findsOneWidget);
@@ -115,7 +116,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 50));
 
     expect(find.text('طلبك في الطريق إليك'), findsOneWidget);
-    expect(find.text('المرحلة 2 من 3'), findsOneWidget);
+    expect(find.text('جاري التوصيل'), findsWidgets);
     expect(find.text('محمد العتيبي'), findsOneWidget);
     expect(find.text('دراجة · أ ب ج 7284'), findsOneWidget);
     expect(find.text('12 د'), findsOneWidget);
@@ -129,7 +130,7 @@ void main() {
     await pump(tester, order('completed', out: DateTime.now().subtract(const Duration(minutes: 10)), done: DateTime.now()));
 
     expect(find.text('وصل طلبك بالسلامة!'), findsOneWidget);
-    expect(find.text('المرحلة 3 من 3'), findsOneWidget);
+    expect(find.text('تم التوصيل'), findsWidgets);
     await reveal(tester, find.text('تم الدفع نقدًا'));
     expect(find.text('عرض الفاتورة'), findsOneWidget);
     await reveal(tester, find.text('المجموع الفرعي (12 منتج)'));
@@ -141,7 +142,6 @@ void main() {
 
     expect(find.text('تم إلغاء الطلب'), findsOneWidget);
     expect(find.text('لم يُخصم أي مبلغ منك'), findsOneWidget);
-    expect(find.text('المرحلة 0 من 3'), findsOneWidget);
     expect(find.textContaining('جارٍ تجهيز'), findsNothing);
     await reveal(tester, find.text('86.50'));
   });

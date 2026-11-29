@@ -513,11 +513,9 @@ class Strings {
   String get trackingStatDuration => _('مدة التوصيل', 'Delivery time');
   String minutesShort(int n) => _('$n د', '$n min');
   String minutesRange(int a, int b) => _('$a–$b د', '$a–$b min');
-  String get trackingStatusTitle => _('حالة الطلب', 'Order status');
   /// The third step as the design words it ("تم التوصيل"), distinct from the
   /// list badge's "تم الإيصال".
   String get trackingStepDelivered => _('تم التوصيل', 'Delivered');
-  String trackingStageOf(int n, int total) => _('المرحلة $n من $total', 'Step $n of $total');
   String get driverRole => _('مندوب التوصيل', 'Delivery driver');
   String get callDriver => _('اتصال بالمندوب', 'Call the driver');
   String get messageDriver => _('مراسلة المندوب', 'Message the driver');

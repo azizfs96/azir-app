@@ -155,8 +155,6 @@ class _GroceryOrderTrackingScreenState extends ConsumerState<GroceryOrderTrackin
             _Header(order: order, s: s, onHelp: () => _help(s)),
             const SizedBox(height: 16),
             _Hero(order: order, stage: stage, tracking: tracking, s: s),
-            const SizedBox(height: 16),
-            _StatusCard(order: order, stage: stage, tracking: tracking, s: s),
             if (stage == 1 && (tracking?.hasDriver == true || order.driverName != null)) ...[
               const SizedBox(height: 16),
               _DriverCard(order: order, tracking: tracking, s: s),
@@ -350,6 +348,11 @@ class _Hero extends StatelessWidget {
             const SizedBox(height: 12),
             _Stats(order: order, stage: stage, tracking: tracking, s: s),
           ],
+          // The design folds the three-step status into the same card, under a hairline.
+          const SizedBox(height: 12),
+          Container(height: 1, color: Gr.ink3.withValues(alpha: 0.18)),
+          const SizedBox(height: 16),
+          _StatusSteps(order: order, stage: stage, tracking: tracking, s: s),
         ],
       ),
     );
@@ -536,8 +539,9 @@ class _Stats extends StatelessWidget {
 // Status steps
 // ---------------------------------------------------------------------------
 
-class _StatusCard extends StatelessWidget {
-  const _StatusCard({required this.order, required this.stage, required this.tracking, required this.s});
+/// The three steps with their times — part of the hero card in the design.
+class _StatusSteps extends StatelessWidget {
+  const _StatusSteps({required this.order, required this.stage, required this.tracking, required this.s});
 
   final OrderResult order;
   final int stage;
@@ -563,24 +567,10 @@ class _StatusCard extends StatelessWidget {
       return '—';
     }
 
-    return Container(
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(color: Gr.surface, borderRadius: BorderRadius.circular(24), boxShadow: Gr.cardShadow),
-      child: Column(
-        children: [
-          Row(
-            children: [
-              Expanded(child: Text(s.trackingStatusTitle, style: Gr.text(15, weight: 700))),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                decoration: BoxDecoration(color: Gr.bg, borderRadius: BorderRadius.circular(Gr.pill)),
-                child: Text(s.trackingStageOf(stage < 0 ? 0 : stage + 1, 3), style: Gr.text(11, weight: 600, color: Gr.ink3)),
-              ),
-            ],
-          ),
-          const SizedBox(height: 14),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 22),
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 22),
             child: Row(
               children: [
                 for (var i = 0; i < 3; i++) ...[
@@ -605,28 +595,27 @@ class _StatusCard extends StatelessWidget {
               ],
             ),
           ),
-          const SizedBox(height: 14),
-          Row(
-            children: [
-              for (var i = 0; i < 3; i++)
-                Expanded(
-                  child: Column(
-                    children: [
-                      Text(
-                        labels[i],
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: Gr.text(13, weight: 700, color: i == stage && stage != 2 ? Gr.primary : (i <= stage ? Gr.ink : Gr.ink3)),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(timeFor(i), style: Gr.text(11, color: Gr.ink3)),
-                    ],
-                  ),
+        const SizedBox(height: 10),
+        Row(
+          children: [
+            for (var i = 0; i < 3; i++)
+              Expanded(
+                child: Column(
+                  children: [
+                    Text(
+                      labels[i],
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Gr.text(13, weight: 700, color: i == stage && stage != 2 ? Gr.primary : (i <= stage ? Gr.ink : Gr.ink3)),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(timeFor(i), style: Gr.text(11, color: Gr.ink3)),
+                  ],
                 ),
-            ],
-          ),
-        ],
-      ),
+              ),
+          ],
+        ),
+      ],
     );
   }
 }
