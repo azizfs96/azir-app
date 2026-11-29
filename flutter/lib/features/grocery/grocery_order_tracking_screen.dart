@@ -9,6 +9,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/haptics.dart';
 import '../../core/localization/strings.dart';
+import '../../core/theme/app_theme.dart';
 import '../menu/delivery_tracking_card.dart';
 import '../menu/order_repository.dart';
 import '../menu/reorder_action.dart';
@@ -355,7 +356,8 @@ class _Hero extends StatelessWidget {
           Text(title, textAlign: TextAlign.center, style: Gr.text(24, weight: 800, color: terminalBad ? Gr.ink : Gr.primary, height: 1.25)),
           const SizedBox(height: 6),
           Text(hint, textAlign: TextAlign.center, style: Gr.text(13, color: Gr.ink3, height: 1.4)),
-          if (stage == 0 && !terminalBad) ...[
+          // The progress bar only once preparation has actually started.
+          if (stage == 0 && !placed && !terminalBad) ...[
             const SizedBox(height: 14),
             _PreparingProgress(order: order, placed: placed, s: s),
           ],
@@ -721,28 +723,100 @@ class _StatusCard extends StatelessWidget {
 
 enum _StepState { done, active, pending }
 
-class _StepDot extends StatelessWidget {
+class _StepDot extends StatefulWidget {
   const _StepDot({required this.icon, required this.state});
 
   final IconData icon;
   final _StepState state;
 
   @override
+  State<_StepDot> createState() => _StepDotState();
+}
+
+/// The current step is alive: a soft lime ring keeps expanding and fading out
+/// of it (and the dot breathes), so the card reads "in progress" rather than
+/// a static colour. Done and pending steps stay still. Respects reduced motion.
+class _StepDotState extends State<_StepDot> with SingleTickerProviderStateMixin {
+  late final AnimationController _c = AnimationController(vsync: this, duration: const Duration(milliseconds: 1800));
+
+  @override
+  void initState() {
+    super.initState();
+    _sync();
+  }
+
+  @override
+  void didUpdateWidget(covariant _StepDot old) {
+    super.didUpdateWidget(old);
+    if (old.state != widget.state) _sync();
+  }
+
+  void _sync() {
+    if (widget.state == _StepState.active) {
+      _c.repeat();
+    } else {
+      _c.stop();
+      _c.value = 0;
+    }
+  }
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final (bg, fg) = switch (state) {
+    final (bg, fg) = switch (widget.state) {
       _StepState.done => (Gr.primary, Gr.lime),
       _StepState.active => (Gr.lime, Gr.primary),
       _StepState.pending => (Gr.bg, Gr.ink3),
     };
-    return Container(
+    final icon = Icon(widget.state == _StepState.done ? Icons.check_rounded : widget.icon, size: 20, color: fg);
+    final dot = Container(width: 44, height: 44, decoration: BoxDecoration(color: bg, shape: BoxShape.circle), child: icon);
+
+    if (widget.state != _StepState.active) return dot;
+
+    final still = AppMotion.reduced(context);
+    return SizedBox(
       width: 44,
       height: 44,
-      decoration: BoxDecoration(
-        color: bg,
-        shape: BoxShape.circle,
-        boxShadow: state == _StepState.active ? [BoxShadow(color: Gr.lime.withValues(alpha: 0.35), spreadRadius: 6)] : null,
+      child: Stack(
+        clipBehavior: Clip.none,
+        alignment: Alignment.center,
+        children: [
+          // The resting halo from the design.
+          Container(
+            width: 56,
+            height: 56,
+            decoration: BoxDecoration(color: Gr.lime.withValues(alpha: 0.35), shape: BoxShape.circle),
+          ),
+          if (!still)
+            AnimatedBuilder(
+              animation: _c,
+              builder: (_, _) {
+                final t = Curves.easeOut.transform(_c.value);
+                return Container(
+                  width: 56 + 30 * t,
+                  height: 56 + 30 * t,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    border: Border.all(color: Gr.lime.withValues(alpha: (1 - t) * 0.9), width: 2.5),
+                  ),
+                );
+              },
+            ),
+          if (still)
+            dot
+          else
+            AnimatedBuilder(
+              animation: _c,
+              builder: (_, child) => Transform.scale(scale: 1 + 0.04 * math.sin(_c.value * 2 * math.pi), child: child),
+              child: dot,
+            ),
+        ],
       ),
-      child: Icon(state == _StepState.done ? Icons.check_rounded : icon, size: 20, color: fg),
     );
   }
 }

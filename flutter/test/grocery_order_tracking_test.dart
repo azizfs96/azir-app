@@ -87,6 +87,7 @@ void main() {
 
     expect(find.text('استلمنا طلبك'), findsOneWidget);
     expect(find.text('المرحلة 1 من 3'), findsOneWidget);
+    expect(find.textContaining('في انتظار'), findsNothing, reason: 'no progress bar before preparation starts');
     await reveal(tester, find.text('الدفع عند الاستلام'));
     expect(find.text('لا حاجة لأي دفع الآن، سنذكّرك عند خروج طلبك للتوصيل'), findsOneWidget);
     await reveal(tester, find.text('المجموع الفرعي (12 منتج)'));
