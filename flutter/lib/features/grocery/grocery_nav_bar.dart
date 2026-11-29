@@ -25,10 +25,10 @@ class GroceryNavBar extends ConsumerWidget {
   /// Bar height; screens add this + [bottomInset] to their content padding.
   static const height = Gr.tabBarHeight;
 
-  /// Space under the bar. The pill sits just above the home indicator (the
-  /// indicator itself is only ~9pt from the edge), so the bar hugs the bottom
-  /// of the screen; devices without an inset get 12pt.
-  static double bottomInset(BuildContext context) => math.max(MediaQuery.paddingOf(context).bottom - 10, 12);
+  /// Space under the bar. The pill sits right above the home indicator (the
+  /// indicator is ~9pt tall at the very edge), so the bar hugs the bottom of
+  /// the screen; devices without an inset get 10pt.
+  static double bottomInset(BuildContext context) => math.max(MediaQuery.paddingOf(context).bottom - 18, 10);
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {

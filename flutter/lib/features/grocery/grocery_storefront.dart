@@ -200,8 +200,7 @@ class _GroceryStorefrontState extends ConsumerState<GroceryStorefront> {
                   padding: EdgeInsets.fromLTRB(Gr.pageX, MediaQuery.paddingOf(context).top + 4, Gr.pageX, 0),
                   sliver: SliverList.list(children: [
                     _TopBar(store: store, s: s, token: widget.token, cartCount: cart.count),
-                    const SizedBox(height: 14),
-                    _Greeting(s: s),
+                    // (The design's greeting block was dropped at the owner's request.)
                     const SizedBox(height: 14),
                     KeyedSubtree(
                       key: _toolsSlot,
@@ -394,24 +393,6 @@ class _TopBar extends ConsumerWidget {
           onTap: () => context.push('/s/$token/cart'),
           semanticLabel: s.cart,
         ),
-      ],
-    );
-  }
-}
-
-/// Figma "Greeting": a grey time-of-day line and the 26pt question.
-class _Greeting extends StatelessWidget {
-  const _Greeting({required this.s});
-
-  final Strings s;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(groceryGreeting(s), style: Gr.text(14, color: Gr.ink2)),
-        Text(s.groceryWhatToday, style: Gr.text(26, weight: 800, height: 1.2)),
       ],
     );
   }
