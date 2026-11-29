@@ -145,6 +145,21 @@ class CatalogLibraryTest extends TestCase
         $this->assertSame('https://cdn.example.com/p/a1.jpg', $shown['image']);
     }
 
+    public function test_long_library_names_and_urls_copy_without_truncation(): void
+    {
+        $name = str_repeat('شامبو سائل للأبنية السوداء ', 7); // ~190 chars, longer than the old 120 limit
+        $url = 'https://cdn.example.com/'.str_repeat('a', 300).'.jpg';
+        $long = CatalogProduct::create(['external_id' => 'L1', 'name_ar' => $name, 'image_url' => $url]);
+
+        $this->asOwner()->postJson('/api/v1/merchant/catalog/library/add', [
+            'items' => [['catalog_product_id' => $long->id, 'price' => 40.54]],
+        ])->assertCreated();
+
+        $item = MenuItem::query()->where('catalog_product_id', $long->id)->firstOrFail();
+        $this->assertSame($name, $item->name_ar);
+        $this->assertSame($url, $item->image_path);
+    }
+
     public function test_adding_again_is_skipped_not_duplicated(): void
     {
         $body = ['items' => [['catalog_product_id' => $this->milk->id, 'price' => 7]]];
