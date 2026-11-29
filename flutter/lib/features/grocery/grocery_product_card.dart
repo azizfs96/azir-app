@@ -160,7 +160,7 @@ class GroceryProductCard extends ConsumerWidget {
                 style: Gr.text(_minimal ? 15 : 13, weight: 600, height: 1.25),
               ),
               Text(
-                (item.unit ?? '').isEmpty ? ' ' : item.unit!,
+                (item.unit ?? '').isEmpty ? ' ' : _isolateLatin(item.unit!),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: Gr.text(_minimal ? 12 : 11, color: Gr.ink3, height: 1.25),
@@ -306,3 +306,9 @@ class _Stepper extends StatelessWidget {
     );
   }
 }
+
+/// "88 gm" inside an Arabic card would otherwise reorder to "gm 88": wrap a
+/// unit that has no Arabic letters in a left-to-right isolate so the bidi
+/// algorithm keeps it as written. Units like "1 كجم" are left alone.
+String _isolateLatin(String unit) =>
+    RegExp(r'[؀-ۿ]').hasMatch(unit) ? unit : '\u2066$unit\u2069';
