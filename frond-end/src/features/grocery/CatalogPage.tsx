@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ImagePlus, Pencil, Plus, Search, ShoppingBasket, Star, Trash2 } from 'lucide-react'
+import { ImagePlus, Library, Pencil, Plus, Search, ShoppingBasket, Star, Trash2 } from 'lucide-react'
 import { api, errorMessage, mediaUrl, type ApiError } from '@/api/client'
 import type { MenuCategory, MenuItem } from '@/api/types'
 import { useT } from '@/app/i18n'
@@ -87,6 +88,7 @@ export function CatalogPage() {
         subtitle={c.subtitle}
         action={
           <div className="flex gap-2">
+            <Link to="/library"><Button variant="secondary"><Library className="size-4" /> {t.grocery.library.fromLibrary}</Button></Link>
             <Button variant="secondary" onClick={() => setEditingCategory('new')}>{c.addCategory}</Button>
             <Button className="bg-fresh-700 hover:bg-fresh-800" onClick={() => setEditing('new')}>
               <Plus className="size-4" /> {c.add}
@@ -135,7 +137,10 @@ export function CatalogPage() {
           <ShoppingBasket className="mx-auto mb-3 size-8 text-ink-300" />
           <p className="text-sm font-medium text-ink-900">{c.empty}</p>
           <p className="mt-1 text-xs text-ink-500">{c.emptyHint}</p>
-          <Button className="mt-4 bg-fresh-700 hover:bg-fresh-800" onClick={() => setEditing('new')}>{c.add}</Button>
+          <div className="mt-4 flex justify-center gap-2">
+            <Link to="/library"><Button variant="secondary"><Library className="size-4" /> {t.grocery.library.fromLibrary}</Button></Link>
+            <Button className="bg-fresh-700 hover:bg-fresh-800" onClick={() => setEditing('new')}>{c.add}</Button>
+          </div>
         </div>
       ) : visible.length === 0 ? (
         <p className="py-10 text-center text-sm text-ink-500">{c.noResults}</p>

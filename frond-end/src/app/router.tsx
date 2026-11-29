@@ -17,6 +17,7 @@ import { CustomersPage } from '@/features/customers/CustomersPage'
 import { PopupsPage } from '@/features/popups/PopupsPage'
 import { DriversPage } from '@/features/drivers/DriversPage'
 import { CatalogPage } from '@/features/grocery/CatalogPage'
+import { LibraryPage } from '@/features/grocery/LibraryPage'
 import { GroceryOrdersPage } from '@/features/grocery/GroceryOrdersPage'
 import { AdminShell } from '@/admin/AdminShell'
 import { AdminMerchantsPage } from '@/admin/AdminMerchantsPage'
@@ -91,6 +92,7 @@ export function AppRouter() {
         <Route path="popups" element={<PopupsPage />} />
         <Route path="drivers" element={<DriversPage />} />
         <Route path="catalog" element={<CatalogPage />} />
+        <Route path="library" element={<LibraryPage />} />
         <Route path="grocery-orders" element={<GroceryOrdersPage />} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />

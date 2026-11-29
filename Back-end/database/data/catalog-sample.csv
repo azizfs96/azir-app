@@ -1,0 +1,16 @@
+sku,name_ar,name_en,brand,category,unit,image_url,price,barcode
+SMP-001,حليب المراعي كامل الدسم,Almarai Full Fat Milk,المراعي,الألبان,1 لتر,http://127.0.0.1:8000/storage/stores/4/menu/water.png,6.50,6281007000011
+SMP-002,لبن نادك,Nadec Laban,نادك,الألبان,2 لتر,,11.00,6281007000028
+SMP-003,جبنة كرافت شيدر,Kraft Cheddar,كرافت,الألبان,250 جم,,14.75,
+SMP-004,موز فلبيني,Banana,,الفواكه,1 كجم,http://127.0.0.1:8000/storage/stores/4/menu/banana.webp,5.95,
+SMP-005,تفاح أحمر,Red Apple,,الفواكه,1 كجم,,8.50,
+SMP-006,مياه نوفا,Nova Water,نوفا,المشروبات,330 مل × 40,http://127.0.0.1:8000/storage/stores/4/menu/water.png,16.00,6281007000042
+SMP-007,بيبسي,Pepsi,بيبسي,المشروبات,330 مل,,2.50,
+SMP-008,أرز أبو كاس بسمتي,Abu Kass Basmati Rice,أبو كاس,الأرز والبقوليات,5 كجم,,52.00,
+SMP-009,زيت عافية,Afia Oil,عافية,الزيوت,1.5 لتر,,24.95,
+SMP-010,شاي ليبتون,Lipton Tea,ليبتون,المشروبات,100 كيس,,18.75,
+SMP-011,خبز صامولي,Bread Rolls,,المخبوزات,6 حبة,,3.00,
+SMP-012,بيض أبيض,White Eggs,,الألبان,30 حبة,,19.50,
+SMP-013,صابون ديتول,Dettol Soap,ديتول,التنظيف,4 × 120 جم,,15.00,
+SMP-014,دجاج الوطنية كامل,Alwatania Whole Chicken,الوطنية,اللحوم والدواجن,1100 جم,,21.00,
+SMP-015,تمر سكري,Sukkari Dates,,الفواكه,1 كجم,,32.00,

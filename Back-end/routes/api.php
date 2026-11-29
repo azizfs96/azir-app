@@ -7,6 +7,7 @@ use App\Http\Controllers\Api\V1\Auth\MerchantAuthController;
 use App\Http\Controllers\Api\V1\Customer\DeliveryQuoteController;
 use App\Http\Controllers\Api\V1\Driver\DriverOrderController;
 use App\Http\Controllers\Api\V1\Merchant\DriverController;
+use App\Http\Controllers\Api\V1\Merchant\CatalogLibraryController;
 use App\Http\Controllers\Api\V1\Merchant\GroceryDashboardController;
 use App\Http\Controllers\Api\V1\Auth\OtpController;
 use App\Http\Controllers\Api\V1\Customer\AddressController;
@@ -238,6 +239,11 @@ Route::prefix('merchant')
         Route::apiResource('/menu/items', MenuItemController::class)->except(['show']);
         Route::put('/menu/items/{id}/options', [MenuItemController::class, 'options']);
         Route::post('/menu/items/{id}/image', [MenuItemController::class, 'image']);
+
+        // Shared grocery product library (supermarkets only): browse, then copy into the store.
+        Route::get('/catalog/library', [CatalogLibraryController::class, 'index']);
+        Route::get('/catalog/library/categories', [CatalogLibraryController::class, 'categories']);
+        Route::post('/catalog/library/add', [CatalogLibraryController::class, 'add']);
 
         // Pop-up ads shown to customers entering this store in the app.
         Route::apiResource('/popups', PopupController::class)->except(['show']);

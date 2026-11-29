@@ -21,6 +21,7 @@ class MenuItemResource extends JsonResource
                 ? ($this->description_en ?: $this->description_ar)
                 : $this->description_ar,
             'image' => $this->image_path,
+            'catalog_product_id' => $this->catalog_product_id,
             'price' => (float) $this->price,
             // Grocery fields (null for a restaurant dish).
             'compare_at_price' => $this->compare_at_price !== null ? (float) $this->compare_at_price : null,

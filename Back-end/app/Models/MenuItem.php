@@ -20,7 +20,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
  */
 #[Fillable([
     'store_id', 'menu_category_id', 'name_ar', 'name_en', 'description_ar',
-    'description_en', 'price', 'compare_at_price', 'unit', 'stock_quantity', 'calories', 'image_path',
+    'description_en', 'price', 'compare_at_price', 'unit', 'stock_quantity', 'calories', 'image_path', 'catalog_product_id',
     'is_available', 'is_featured', 'is_active', 'sort_order',
 ])]
 class MenuItem extends Model

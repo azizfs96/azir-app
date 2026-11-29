@@ -179,7 +179,8 @@ class MenuItemController extends MerchantController
 
         $item->forceFill(['image_path' => $path])->save();
 
-        if ($previous) {
+        // Library products carry an absolute URL on object storage — not ours to delete.
+        if ($previous && ! preg_match('#^https?://#i', $previous)) {
             Storage::disk('public')->delete($previous);
         }
 

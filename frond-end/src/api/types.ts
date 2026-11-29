@@ -234,7 +234,31 @@ export interface MenuItem {
   is_active: boolean
   is_featured: boolean
   sort_order: number
+  // The shared-library product this was copied from (null when hand-typed).
+  catalog_product_id?: number | null
   option_groups?: MenuOptionGroup[]
+}
+
+/** A product of the shared grocery library (platform-wide, read-only for merchants). */
+export interface CatalogProduct {
+  id: number
+  name_ar: string
+  name_en: string | null
+  brand: string | null
+  barcode: string | null
+  unit: string | null
+  image: string | null
+  suggested_price: number | null
+  category: { id: number; name_ar: string; name_en: string | null } | null
+  // The id of this store's copy when the merchant already sells it.
+  menu_item_id: number | null
+}
+
+export interface CatalogCategoryRow {
+  id: number
+  name_ar: string
+  name_en: string | null
+  count: number
 }
 
 export interface MenuCategory {

@@ -4,7 +4,7 @@ import { useStoreType } from '@/features/menu/useStoreType'
 import {
   CalendarDays, LayoutDashboard, ListChecks, LogOut, QrCode,
   Scissors, Settings, Store, UserRound, Users, UtensilsCrossed,
-  Megaphone, Bike, PackageSearch, Truck } from 'lucide-react'
+  Megaphone, Bike, PackageSearch, Library, Truck } from 'lucide-react'
 import { api } from '@/api/client'
 import { useAuth } from '@/app/auth'
 import { useI18n } from '@/app/i18n'
@@ -50,6 +50,7 @@ export function AppShell() {
     { to: '/', icon: LayoutDashboard, label: t.grocery.nav.dashboard, end: true },
     { to: '/grocery-orders', icon: Truck, label: t.grocery.nav.orders },
     { to: '/catalog', icon: PackageSearch, label: t.grocery.nav.catalog },
+    { to: '/library', icon: Library, label: t.grocery.nav.library },
     { to: '/drivers', icon: Bike, label: t.nav.drivers },
     { to: '/branches', icon: Store, label: t.nav.branches },
     { to: '/customers', icon: UserRound, label: t.nav.customers },
