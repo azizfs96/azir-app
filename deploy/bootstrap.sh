@@ -170,12 +170,12 @@ if [ ! -f "$CERT_DIR/fullchain.pem" ]; then
       -subj "/CN=azir.sa" -keyout /etc/ssl/azir/privkey.pem -out /etc/ssl/azir/fullchain.pem >/dev/null 2>&1
     CERT_DIR=/etc/ssl/azir
   fi
-  systemctl start nginx
 fi
+# Point every site file at whichever certificate exists BEFORE Nginx starts.
 for h in api.azir.sa portal.azir.sa azir.sa; do
-  sed -i "s#/etc/letsencrypt/live/[a-z.]*/#$CERT_DIR/#g" "/etc/nginx/sites-available/$h.conf"
+  sed -i "s#/etc/letsencrypt/live/[a-z.]*/#$CERT_DIR/#g; s#/etc/ssl/azir/#$CERT_DIR/#g" "/etc/nginx/sites-available/$h.conf"
 done
-nginx -t && systemctl reload nginx
+nginx -t && systemctl start nginx && systemctl reload nginx
 
 # ---------------------------------------------------------------------------
 say "8/8 Done"
