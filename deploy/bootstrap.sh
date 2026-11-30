@@ -50,7 +50,7 @@ esac
 PHP_VERSION="${PHP_VERSION:-}"
 if [ -z "$PHP_VERSION" ]; then
   for v in 8.4 8.5 8.3; do
-    if apt-cache policy "php$v-fpm" 2>/dev/null | grep -q "Candidate: [0-9]"; then PHP_VERSION=$v; break; fi
+    if apt-cache policy "php$v-fpm" 2>/dev/null | grep "Candidate: [0-9]" >/dev/null; then PHP_VERSION=$v; break; fi
   done
 fi
 [ -n "$PHP_VERSION" ] || die "no PHP 8.3+ package found for this Ubuntu ($CODENAME)"
