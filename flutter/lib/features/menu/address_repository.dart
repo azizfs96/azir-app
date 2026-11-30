@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/network/api_client.dart';
+import '../auth/data/auth_repository.dart';
 
 /// A saved delivery address (central, per customer). Managed once in the app and
 /// reused at every store; the order snapshots the chosen one server-side.
@@ -75,6 +76,9 @@ class AddressRepository {
 final addressRepositoryProvider =
     Provider<AddressRepository>((ref) => AddressRepository(ref.watch(apiClientProvider)));
 
-/// The customer's saved addresses (default first).
-final addressesProvider =
-    FutureProvider<List<CustomerAddress>>((ref) => ref.watch(addressRepositoryProvider).list());
+/// The customer's saved addresses (default first). A guest has none — that is
+/// an empty list, not a request that would only come back 401.
+final addressesProvider = FutureProvider<List<CustomerAddress>>((ref) async {
+  if (!await ref.watch(isSignedInProvider.future)) return const [];
+  return ref.watch(addressRepositoryProvider).list();
+});

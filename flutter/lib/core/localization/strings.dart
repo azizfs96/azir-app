@@ -265,6 +265,9 @@ class Strings {
       );
   String get orderReceivedHint =>
       _('سنعلمك فور قبول المطعم لطلبك.', 'We\'ll notify you as soon as the restaurant accepts it.');
+  String get sessionExpiredTitle => _('انتهت جلسة الدخول', 'You were signed out');
+  String get sessionExpiredHint =>
+      _('سجّل الدخول من جديد لتظهر متاجرك وطلباتك.', 'Sign in again to see your stores and orders.');
   String get waitingAcceptTitle => _('بانتظار قبول المطعم', 'Waiting for the restaurant');
   String get waitingAcceptHint => _(
         'المطعم يراجع طلبك الآن، وسيبدأ التجهيز فور القبول.',

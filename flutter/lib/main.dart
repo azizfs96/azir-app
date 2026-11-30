@@ -1,5 +1,6 @@
 import 'dart:async' show StreamSubscription, unawaited;
 
+import 'package:dio/dio.dart' show DioException;
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
@@ -9,11 +10,13 @@ import 'package:flutter_web_plugins/url_strategy.dart';
 
 import 'core/config/env.dart';
 import 'core/localization/strings.dart';
+import 'core/network/api_client.dart' show sessionExpired;
 import 'core/push/push_service.dart';
 import 'core/router/app_router.dart';
 import 'core/session_cache.dart';
 import 'core/theme/app_theme.dart';
 import 'core/widgets/offline_banner.dart';
+import 'core/widgets/top_banner.dart';
 import 'features/menu/delivery_tracking_card.dart';
 import 'features/menu/order_repository.dart';
 
@@ -31,7 +34,7 @@ Future<void> main() async {
     usePathUrlStrategy();
   }
 
-  runApp(const ProviderScope(child: WaslaApp()));
+  runApp(ProviderScope(retry: _retryPolicy, child: const WaslaApp()));
 
   // Firebase powers push notifications (order updates). Nothing on the first
   // screen needs it, so it initialises AFTER the first frame instead of
@@ -45,6 +48,18 @@ Future<void> main() async {
 
 /// Resolves once Firebase has initialised (false when it could not).
 Future<bool> firebaseReady = Future.value(false);
+
+/// Riverpod retries a failed provider with exponential back-off by default.
+/// A 4xx answer is final (401 for a guest, 404, 422): retrying it ten times
+/// only hammers the server, so those stop at once. Network and 5xx failures
+/// keep the default back-off.
+Duration? _retryPolicy(int retryCount, Object error) {
+  if (error is DioException) {
+    final status = error.response?.statusCode;
+    if (status != null && status >= 400 && status < 500) return null;
+  }
+  return ProviderContainer.defaultRetry(retryCount, error);
+}
 
 /// Wasla — وصلة
 ///
@@ -64,12 +79,27 @@ class _WaslaAppState extends ConsumerState<WaslaApp> {
   @override
   void dispose() {
     _orderUpdates?.cancel();
+    sessionExpired.removeListener(_onSessionExpired);
     super.dispose();
+  }
+
+  /// The server rejected the stored token (account gone, or the app now talks
+  /// to another server): every signed-in cache flips to the guest state and
+  /// the customer is told, instead of a silent half-signed-in limbo where
+  /// "my stores" stays empty and nothing explains why.
+  void _onSessionExpired() {
+    if (!mounted) return;
+    invalidateUserCaches(ref);
+    final ctx = ref.read(appRouterProvider).routerDelegate.navigatorKey.currentContext;
+    if (ctx == null) return;
+    final s = Strings.of(ctx);
+    showTopBanner(ctx, title: s.sessionExpiredTitle, message: s.sessionExpiredHint);
   }
 
   @override
   void initState() {
     super.initState();
+    sessionExpired.addListener(_onSessionExpired);
     // Keep an already-signed-in customer's push token fresh on every launch,
     // and send a tapped order notification to that order's tracking screen.
     if (!kIsWeb) {

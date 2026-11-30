@@ -1,8 +1,14 @@
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart' show ValueNotifier;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../config/env.dart';
 import '../storage/token_store.dart';
+
+/// Bumps every time a stored sign-in token is rejected by the server (401) and
+/// dropped — e.g. after the account was removed, or the app was pointed at a
+/// different server. Listeners switch the UI to the guest state.
+final sessionExpired = ValueNotifier<int>(0);
 
 /// The single HTTP client (ARCHITECTURE.md §7).
 ///
@@ -28,9 +34,11 @@ class ApiClient {
         },
         onError: (error, handler) async {
           // An expired token should drop the session rather than leave the app
-          // in a half-authenticated state.
-          if (error.response?.statusCode == 401) {
+          // in a half-authenticated state. The app is told (see main.dart) so
+          // every signed-in cache flips to the guest state at once.
+          if (error.response?.statusCode == 401 && await _tokens.hasToken()) {
             await _tokens.clear();
+            sessionExpired.value++;
           }
           // Server unreachable (no response, or the tunnel's own 5xx page):
           // test builds look up the live address and replay a GET once. Only
