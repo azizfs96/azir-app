@@ -90,13 +90,15 @@ final appRouterProvider = Provider<GoRouter>((ref) {
               featured: state.uri.queryParameters['featured'] == '1',
             ),
           ),
-          // Supermarket: one category's products ("featured" = today's offers).
+          // Supermarket: one category's products ("deals" = today's offers,
+          // "featured" = the merchant's best sellers).
           GoRoute(
             path: 'category/:cid',
             builder: (context, state) => GroceryCategoryScreen(
               token: state.pathParameters['token']!,
               categoryId: int.tryParse(state.pathParameters['cid'] ?? ''),
               featured: state.pathParameters['cid'] == 'featured',
+              deals: state.pathParameters['cid'] == 'deals',
             ),
           ),
           GoRoute(

@@ -105,7 +105,8 @@ void main() {
 
       expect(find.text('-17%'), findsWidgets);
       expect(find.text('1 لتر'), findsWidgets);
-      expect(find.text('عروض اليوم'), findsWidgets);
+      expect(find.text('عروض اليوم'), findsWidgets, reason: 'the milk is discounted');
+      expect(find.text('الأكثر مبيعاً'), findsWidgets, reason: 'the milk is featured');
       expect(find.text('تسوق حسب القسم'), findsOneWidget);
 
       // The eggs sit in the category grid further down (slivers are lazy).

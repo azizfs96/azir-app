@@ -204,5 +204,12 @@ class Menu {
     return picks;
   }
 
+  /// Discounted products, deepest discount first — "today's offers".
+  List<MenuItem> get deals {
+    final list = allItems.where((i) => i.hasDiscount).toList();
+    list.sort((a, b) => b.discountPercent!.compareTo(a.discountPercent!));
+    return list;
+  }
+
   bool get isEmpty => allItems.isEmpty;
 }

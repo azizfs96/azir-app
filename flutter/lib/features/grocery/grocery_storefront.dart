@@ -147,6 +147,9 @@ class _GroceryStorefrontState extends ConsumerState<GroceryStorefront> {
   @override
   Widget build(BuildContext context) {
     final categories = menu.categories.where((c) => c.items.isNotEmpty).toList();
+    // Two distinct strips: discounted products are "today's offers" (with the
+    // countdown); the merchant's featured picks are "best sellers".
+    final deals = menu.deals.where((i) => i.isAvailable).toList();
     final featured = menu.featured.where((i) => i.isAvailable).toList();
     final glyphOf = glyphByItem(menu);
     final promo = store.popups.isNotEmpty ? store.popups.first.image : store.cover;
@@ -240,7 +243,7 @@ class _GroceryStorefrontState extends ConsumerState<GroceryStorefront> {
                   gap,
                   SliverToBoxAdapter(child: _CategoryTiles(categories: categories, onTap: _openCategory)),
                 ],
-                if (featured.isNotEmpty) ...[
+                if (deals.isNotEmpty) ...[
                   sectionGap,
                   SliverPadding(
                     padding: const EdgeInsets.symmetric(horizontal: Gr.pageX),
@@ -248,6 +251,23 @@ class _GroceryStorefrontState extends ConsumerState<GroceryStorefront> {
                       child: GrSectionHeader(
                         title: s.groceryTodayOffers,
                         leading: const GrCountdown(),
+                        onSeeAll: () => context.push('/s/${widget.token}/category/deals'),
+                      ),
+                    ),
+                  ),
+                  const _Gap(12),
+                  SliverPadding(
+                    padding: const EdgeInsets.symmetric(horizontal: Gr.pageX),
+                    sliver: grid(deals.take(4).toList()),
+                  ),
+                ],
+                if (featured.isNotEmpty) ...[
+                  sectionGap,
+                  SliverPadding(
+                    padding: const EdgeInsets.symmetric(horizontal: Gr.pageX),
+                    sliver: SliverToBoxAdapter(
+                      child: GrSectionHeader(
+                        title: s.groceryBestSellers,
                         onSeeAll: () => context.push('/s/${widget.token}/category/featured'),
                       ),
                     ),

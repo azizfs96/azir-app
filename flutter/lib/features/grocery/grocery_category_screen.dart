@@ -17,11 +17,22 @@ import 'grocery_widgets.dart';
 /// of chips to switch category ("all" first), a 3-column grid of compact
 /// cards fifteen at a time with a "show more" pill, and the cart bar.
 class GroceryCategoryScreen extends ConsumerStatefulWidget {
-  const GroceryCategoryScreen({super.key, required this.token, this.categoryId, this.featured = false});
+  const GroceryCategoryScreen({
+    super.key,
+    required this.token,
+    this.categoryId,
+    this.featured = false,
+    this.deals = false,
+  });
 
   final String token;
   final int? categoryId;
+
+  /// Open on the merchant's featured picks ("best sellers").
   final bool featured;
+
+  /// Open on the discounted products ("today's offers").
+  final bool deals;
 
   @override
   ConsumerState<GroceryCategoryScreen> createState() => _GroceryCategoryScreenState();
@@ -32,8 +43,15 @@ enum _Sort { bestSelling, priceLow, priceHigh, discount }
 class _GroceryCategoryScreenState extends ConsumerState<GroceryCategoryScreen> {
   static const _pageSize = 15;
 
-  /// null = all products; -1 = today's offers; otherwise a category id.
-  late int? _selected = widget.featured ? -1 : widget.categoryId;
+  /// null = all products; -1 = today's offers; -2 = best sellers; otherwise a
+  /// category id.
+  static const _offers = -1;
+  static const _bestSellers = -2;
+  late int? _selected = widget.deals
+      ? _offers
+      : widget.featured
+          ? _bestSellers
+          : widget.categoryId;
   _Sort _sort = _Sort.bestSelling;
   int _shown = _pageSize;
 
@@ -105,18 +123,23 @@ class _GroceryCategoryScreenState extends ConsumerState<GroceryCategoryScreen> {
     final menu = store?.menu ?? const Menu(categories: [], uncategorised: []);
     final categories = menu.categories.where((c) => c.items.isNotEmpty).toList();
     final featured = menu.featured.where((i) => i.isAvailable).toList();
+    final deals = menu.deals.where((i) => i.isAvailable).toList();
     final glyphOf = glyphByItem(menu);
     final cart = ref.watch(cartForStoreProvider(widget.token));
 
-    final MenuCategory? current = _selected == null || _selected == -1
+    final MenuCategory? current = _selected == null || _selected == _offers || _selected == _bestSellers
         ? null
         : categories.where((c) => c.id == _selected).firstOrNull;
-    final title = _selected == -1
-        ? s.groceryTodayOffers
-        : (current?.name ?? s.groceryAllProducts);
-    final all = _selected == -1
-        ? featured
-        : current?.items ?? menu.allItems;
+    final title = switch (_selected) {
+      _offers => s.groceryTodayOffers,
+      _bestSellers => s.groceryBestSellers,
+      _ => current?.name ?? s.groceryAllProducts,
+    };
+    final all = switch (_selected) {
+      _offers => deals,
+      _bestSellers => featured,
+      _ => current?.items ?? menu.allItems,
+    };
     final items = _sorted(all);
     final visible = items.take(_shown).toList();
     final remaining = items.length - visible.length;
@@ -195,9 +218,17 @@ class _GroceryCategoryScreenState extends ConsumerState<GroceryCategoryScreen> {
                     padding: const EdgeInsets.symmetric(horizontal: Gr.pageX),
                     children: [
                       GrChip(label: s.groceryAllChip, selected: _selected == null, onTap: () => _select(null)),
+                      if (deals.isNotEmpty) ...[
+                        const SizedBox(width: 8),
+                        GrChip(label: s.groceryTodayOffers, selected: _selected == _offers, onTap: () => _select(_offers)),
+                      ],
                       if (featured.isNotEmpty) ...[
                         const SizedBox(width: 8),
-                        GrChip(label: s.groceryTodayOffers, selected: _selected == -1, onTap: () => _select(-1)),
+                        GrChip(
+                          label: s.groceryBestSellers,
+                          selected: _selected == _bestSellers,
+                          onTap: () => _select(_bestSellers),
+                        ),
                       ],
                       for (final c in categories) ...[
                         const SizedBox(width: 8),

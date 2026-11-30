@@ -76,7 +76,7 @@ void main() {
     test('featured lists the merchant\'s newest picks first, undated ones last in menu order', () {
       MenuItem item(int id, {String? featuredAt}) => MenuItem.fromJson({
             'id': id, 'name': 'p$id', 'price': 1, 'is_featured': true,
-            if (featuredAt != null) 'featured_at': featuredAt,
+            'featured_at': ?featuredAt,
           });
       final menu = Menu(
         categories: [
