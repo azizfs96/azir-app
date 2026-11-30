@@ -42,6 +42,11 @@ class MenuItemResource extends JsonResource
             'is_available' => $this->is_available,
             'is_active' => $this->when(! $public, $this->is_active),
             'is_featured' => $this->when(! $public || $this->is_featured, (bool) $this->is_featured),
+            // Newest pick first on the storefront's "best sellers".
+            'featured_at' => $this->when(
+                (bool) $this->is_featured && $this->featured_at !== null,
+                fn () => $this->featured_at?->toIso8601String(),
+            ),
             'sort_order' => $this->when(! $public, $this->sort_order),
             'option_groups' => $this->when(
                 ! $public || ($this->relationLoaded('optionGroups') && $this->optionGroups->isNotEmpty()),

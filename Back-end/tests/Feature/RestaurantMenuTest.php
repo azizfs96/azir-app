@@ -349,6 +349,32 @@ class RestaurantMenuTest extends TestCase
         $json = $this->getJson("/api/v1/stores/{$this->store->public_token}")->assertOk()->json();
 
         $this->assertTrue($json['menu']['uncategorised'][0]['is_featured']);
+        // ...with the moment it was (re)marked, so the app can show the newest pick first.
+        $this->assertNotEmpty($json['menu']['uncategorised'][0]['featured_at']);
+    }
+
+    public function test_featured_at_follows_the_toggle(): void
+    {
+        $this->asOwner();
+
+        $id = $this->postJson('/api/v1/merchant/menu/items', ['name_ar' => 'كبسة', 'price' => 20])->assertCreated()->json('id');
+        $this->assertNull(MenuItem::withoutGlobalScopes()->find($id)->featured_at, 'not featured → no stamp');
+
+        $this->travelTo(now()->subDay());
+        $this->putJson("/api/v1/merchant/menu/items/$id", ['is_featured' => true])->assertOk();
+        $first = MenuItem::withoutGlobalScopes()->find($id)->featured_at;
+        $this->assertNotNull($first);
+
+        // Unrelated edits keep the stamp; re-featuring later moves it forward.
+        $this->travelBack();
+        $this->putJson("/api/v1/merchant/menu/items/$id", ['price' => 22])->assertOk();
+        $this->assertTrue(MenuItem::withoutGlobalScopes()->find($id)->featured_at->equalTo($first));
+
+        $this->putJson("/api/v1/merchant/menu/items/$id", ['is_featured' => false])->assertOk();
+        $this->assertNull(MenuItem::withoutGlobalScopes()->find($id)->featured_at);
+
+        $this->putJson("/api/v1/merchant/menu/items/$id", ['is_featured' => true])->assertOk();
+        $this->assertTrue(MenuItem::withoutGlobalScopes()->find($id)->featured_at->greaterThan($first));
     }
 
     public function test_a_category_carries_an_image_field(): void

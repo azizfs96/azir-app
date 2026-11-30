@@ -73,6 +73,25 @@ void main() {
       expect(store.menu!.featured.single.name, 'برجر');
     });
 
+    test('featured lists the merchant\'s newest picks first, undated ones last in menu order', () {
+      MenuItem item(int id, {String? featuredAt}) => MenuItem.fromJson({
+            'id': id, 'name': 'p$id', 'price': 1, 'is_featured': true,
+            if (featuredAt != null) 'featured_at': featuredAt,
+          });
+      final menu = Menu(
+        categories: [
+          MenuCategory(id: 1, name: 'c', items: [
+            item(1), // seeded long ago, no stamp
+            item(2, featuredAt: '2026-11-01T10:00:00Z'),
+            item(3), // another unstamped one — keeps menu order after 1
+            item(4, featuredAt: '2026-11-30T09:00:00Z'), // picked today
+          ]),
+        ],
+        uncategorised: const [],
+      );
+      expect(menu.featured.map((i) => i.id).toList(), [4, 2, 1, 3]);
+    });
+
     test('a beauty storefront has no menu', () {
       final store = Storefront.fromJson({
         'store': {'token': 'XYZ', 'name': 'Glow', 'type': 'beauty_wellness'},

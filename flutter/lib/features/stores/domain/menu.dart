@@ -75,6 +75,7 @@ class MenuItem {
     this.categoryId,
     this.isAvailable = true,
     this.isFeatured = false,
+    this.featuredAt,
     this.optionGroups = const [],
     this.compareAtPrice,
     this.discountPercent,
@@ -94,6 +95,7 @@ class MenuItem {
         categoryId: json['category_id'] as int?,
         isAvailable: json['is_available'] as bool? ?? true,
         isFeatured: json['is_featured'] as bool? ?? false,
+        featuredAt: DateTime.tryParse(json['featured_at'] as String? ?? ''),
         compareAtPrice: (json['compare_at_price'] as num?)?.toDouble(),
         discountPercent: (json['discount_percent'] as num?)?.toInt(),
         unit: json['unit'] as String?,
@@ -115,6 +117,9 @@ class MenuItem {
   final int? categoryId;
   final bool isAvailable;
   final bool isFeatured;
+
+  /// When the merchant marked it featured; newest picks lead "best sellers".
+  final DateTime? featuredAt;
   final List<MenuOptionGroup> optionGroups;
 
   // Grocery fields (null / default for a restaurant dish).
@@ -183,7 +188,21 @@ class Menu {
         ...uncategorised,
       ];
 
-  List<MenuItem> get featured => allItems.where((i) => i.isFeatured).toList();
+  /// Featured products, the merchant's most recent picks first (ties and
+  /// undated ones keep menu order). The home screen shows only a few, so the
+  /// product just marked "best seller" in the dashboard must be among them.
+  List<MenuItem> get featured {
+    final picks = allItems.where((i) => i.isFeatured).toList();
+    final order = {for (var i = 0; i < picks.length; i++) picks[i].id: i};
+    picks.sort((a, b) {
+      final at = a.featuredAt, bt = b.featuredAt;
+      if (at != null && bt != null && at != bt) return bt.compareTo(at);
+      if (at == null && bt != null) return 1;
+      if (at != null && bt == null) return -1;
+      return order[a.id]!.compareTo(order[b.id]!);
+    });
+    return picks;
+  }
 
   bool get isEmpty => allItems.isEmpty;
 }

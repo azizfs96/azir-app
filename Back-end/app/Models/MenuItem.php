@@ -37,8 +37,20 @@ class MenuItem extends Model
             'is_available' => 'boolean',
             'is_active' => 'boolean',
             'is_featured' => 'boolean',
+            'featured_at' => 'datetime',
             'sort_order' => 'integer',
         ];
+    }
+
+    protected static function booted(): void
+    {
+        // Stamp the moment a product becomes featured, so the storefront can
+        // show the merchant's latest picks first; clear it when un-featured.
+        static::saving(function (MenuItem $item): void {
+            if ($item->isDirty('is_featured')) {
+                $item->featured_at = $item->is_featured ? now() : null;
+            }
+        });
     }
 
     public function store(): BelongsTo
