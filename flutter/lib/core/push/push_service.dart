@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:firebase_messaging/firebase_messaging.dart';
@@ -20,6 +21,14 @@ class PushService {
 
   bool _wired = false;
   bool _tapsWired = false;
+
+  final _orderUpdates = StreamController<int>.broadcast();
+
+  /// The id of every order the server has just pushed an update for — while
+  /// the app is in the foreground (the banner shows, and this fires) or when
+  /// the customer taps a notification. Screens refetch on this instead of
+  /// polling, so the server is only asked when something actually changed.
+  Stream<int> get orderUpdates => _orderUpdates.stream;
 
   /// Called on app start and after sign-in. No-op unless the customer is signed
   /// in (a device token is only useful once it belongs to an account).
@@ -82,7 +91,16 @@ class PushService {
     // Warm start (app was in the background).
     FirebaseMessaging.onMessageOpenedApp.listen((message) {
       final id = _orderIdOf(message);
-      if (id != null) openOrder(id);
+      if (id == null) return;
+      _orderUpdates.add(id);
+      openOrder(id);
+    });
+
+    // Foreground: the app is open (possibly on that very order's tracking
+    // screen). iOS shows the banner, and the screen refetches once.
+    FirebaseMessaging.onMessage.listen((message) {
+      final id = _orderIdOf(message);
+      if (id != null) _orderUpdates.add(id);
     });
   }
 

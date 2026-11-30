@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -7,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import 'package:latlong2/latlong.dart' show LatLng;
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../core/foreground_poll.dart';
 import '../../core/haptics.dart';
 import '../../core/localization/strings.dart';
 import '../../core/theme/app_theme.dart';
@@ -56,7 +56,14 @@ int _stageOf(String status) => switch (status) {
     };
 
 class _GroceryOrderTrackingScreenState extends ConsumerState<GroceryOrderTrackingScreen> {
-  Timer? _poll;
+  /// The order's status itself is never polled — a push drives that refresh
+  /// (see main.dart). This poll is only for the driver's live position on the
+  /// map, which has no push: it runs solely while the order is on the road and
+  /// the app is in the foreground.
+  late final ForegroundPoll _driverPoll = ForegroundPoll(
+    const Duration(seconds: 10),
+    () => ref.invalidate(orderTrackingProvider(widget.order.id)),
+  );
   bool _cancelling = false;
 
   bool get _moving => widget.order.status == 'out_for_delivery';
@@ -73,17 +80,11 @@ class _GroceryOrderTrackingScreenState extends ConsumerState<GroceryOrderTrackin
     if ((old.order.status == 'out_for_delivery') != _moving) _syncPolling();
   }
 
-  void _syncPolling() {
-    _poll?.cancel();
-    _poll = null;
-    if (_moving) {
-      _poll = Timer.periodic(const Duration(seconds: 5), (_) => ref.invalidate(orderTrackingProvider(widget.order.id)));
-    }
-  }
+  void _syncPolling() => _moving ? _driverPoll.start() : _driverPoll.stop();
 
   @override
   void dispose() {
-    _poll?.cancel();
+    _driverPoll.stop();
     super.dispose();
   }
 

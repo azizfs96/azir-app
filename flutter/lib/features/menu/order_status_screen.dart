@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -62,33 +60,25 @@ int _groceryStepIndex(String status) => switch (status) {
 class _OrderStatusScreenState extends ConsumerState<OrderStatusScreen> with WidgetsBindingObserver {
   static const _terminal = {'completed', 'rejected', 'cancelled'};
 
-  Timer? _poll;
-
   /// The just-placed confirmation is shown once, as a top notification banner
   /// rather than an inline card — guarded so a refetch/rebuild can't repeat it.
   bool _placedBannerShown = false;
 
+  // No polling. The status is authoritative on the server and every change
+  // (accepted, preparing, on the way, delivered, rejected…) is pushed to the
+  // device; the app-level listener in main.dart invalidates `orderProvider`
+  // when that push arrives, and this screen simply rebuilds. The only other
+  // refetches are explicit: pull-to-refresh, and one on returning to the
+  // foreground (a push may have been shown while the app was in the
+  // background, or notifications may be switched off).
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    // The status is authoritative on the server and changes from the merchant's
-    // dashboard, so the tracker refetches while the order is still in flight —
-    // the push tells the customer, this keeps the screen in step. Polling stops
-    // once the order reaches a terminal state (nothing more will change).
-    _poll = Timer.periodic(const Duration(seconds: 6), (_) {
-      final status = ref.read(orderProvider(widget.orderId)).value?.status;
-      if (status != null && _terminal.contains(status)) {
-        _poll?.cancel();
-        return;
-      }
-      ref.invalidate(orderProvider(widget.orderId));
-    });
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    // Coming back from a push notification: refresh immediately.
     if (state == AppLifecycleState.resumed) {
       ref.invalidate(orderProvider(widget.orderId));
     }
@@ -96,7 +86,6 @@ class _OrderStatusScreenState extends ConsumerState<OrderStatusScreen> with Widg
 
   @override
   void dispose() {
-    _poll?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
@@ -119,8 +108,8 @@ class _OrderStatusScreenState extends ConsumerState<OrderStatusScreen> with Widg
         : fetched;
 
     // A supermarket order gets the grocery template's own tracker (the owner's
-    // Figma "Order Tracking" design). Polling, the just-placed banner and the
-    // cancel action stay here; only the presentation differs.
+    // Figma "Order Tracking" design). The push-driven refresh, the just-placed
+    // banner and the cancel action stay here; only the presentation differs.
     final grocery = order.value;
     if (grocery != null && grocery.isGrocery) {
       if (widget.justPlaced && !_placedBannerShown && grocery.status == 'placed') {

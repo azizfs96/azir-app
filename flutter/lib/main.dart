@@ -1,4 +1,4 @@
-import 'dart:async' show unawaited;
+import 'dart:async' show StreamSubscription, unawaited;
 
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
@@ -11,8 +11,11 @@ import 'core/config/env.dart';
 import 'core/localization/strings.dart';
 import 'core/push/push_service.dart';
 import 'core/router/app_router.dart';
+import 'core/session_cache.dart';
 import 'core/theme/app_theme.dart';
 import 'core/widgets/offline_banner.dart';
+import 'features/menu/delivery_tracking_card.dart';
+import 'features/menu/order_repository.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -56,6 +59,14 @@ class WaslaApp extends ConsumerStatefulWidget {
 }
 
 class _WaslaAppState extends ConsumerState<WaslaApp> {
+  StreamSubscription<int>? _orderUpdates;
+
+  @override
+  void dispose() {
+    _orderUpdates?.cancel();
+    super.dispose();
+  }
+
   @override
   void initState() {
     super.initState();
@@ -67,6 +78,15 @@ class _WaslaAppState extends ConsumerState<WaslaApp> {
         final push = ref.read(pushServiceProvider);
         push.registerIfSignedIn();
         push.wireOrderTaps((orderId) => pendingDeepLink.value = '/orders/$orderId');
+        // An order update arrived: refetch that order (and the lists it sits
+        // in) exactly once. The tracking screen never polls — the push is the
+        // signal, so the server only hears from the app when something changed.
+        _orderUpdates = push.orderUpdates.listen((orderId) {
+          if (!mounted) return;
+          ref.invalidate(orderProvider(orderId));
+          ref.invalidate(orderTrackingProvider(orderId));
+          invalidateOrderCaches(ref);
+        });
       });
     }
   }

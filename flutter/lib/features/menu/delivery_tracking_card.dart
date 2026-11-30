@@ -1,18 +1,18 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../core/foreground_poll.dart';
 import '../../core/localization/strings.dart';
 import '../../core/network/api_client.dart';
 import '../../core/theme/app_theme.dart';
 
 /// ============================================================================
 /// LIVE DELIVERY TRACKING — the driver's position between the restaurant and
-/// the customer's door, polled every 5 s only while the order is on the road.
+/// the customer's door, polled every 10 s only while the order is on the road
+/// and the app is in the foreground.
 /// ============================================================================
 
 class OrderTracking {
@@ -101,7 +101,13 @@ class DeliveryTrackingCard extends ConsumerStatefulWidget {
 }
 
 class _DeliveryTrackingCardState extends ConsumerState<DeliveryTrackingCard> {
-  Timer? _poll;
+  /// Only the driver's position is polled (it has no push), and only while the
+  /// order is on the road with the app in the foreground. The order status
+  /// itself is refreshed by push (see main.dart).
+  late final ForegroundPoll _driverPoll = ForegroundPoll(
+    const Duration(seconds: 10),
+    () => ref.invalidate(orderTrackingProvider(widget.orderId)),
+  );
 
   @override
   void initState() {
@@ -115,17 +121,11 @@ class _DeliveryTrackingCardState extends ConsumerState<DeliveryTrackingCard> {
     if (old.moving != widget.moving) _sync();
   }
 
-  void _sync() {
-    _poll?.cancel();
-    _poll = null;
-    if (widget.moving) {
-      _poll = Timer.periodic(const Duration(seconds: 5), (_) => ref.invalidate(orderTrackingProvider(widget.orderId)));
-    }
-  }
+  void _sync() => widget.moving ? _driverPoll.start() : _driverPoll.stop();
 
   @override
   void dispose() {
-    _poll?.cancel();
+    _driverPoll.stop();
     super.dispose();
   }
 
