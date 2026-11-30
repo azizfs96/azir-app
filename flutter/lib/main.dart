@@ -28,19 +28,20 @@ Future<void> main() async {
     usePathUrlStrategy();
   }
 
-  // Firebase powers push notifications (order updates). A failure here must not
-  // stop the app from launching — iOS reads GoogleService-Info.plist itself.
-  // On web there is no native Firebase config and push isn't wired, so skip it.
-  if (!kIsWeb) {
-    try {
-      await Firebase.initializeApp();
-    } catch (_) {
-      // App runs without push rather than not at all.
-    }
-  }
-
   runApp(const ProviderScope(child: WaslaApp()));
+
+  // Firebase powers push notifications (order updates). Nothing on the first
+  // screen needs it, so it initialises AFTER the first frame instead of
+  // holding the launch; registerIfSignedIn waits for it. A failure must not
+  // stop the app — iOS reads GoogleService-Info.plist itself. On web there is
+  // no native Firebase config and push isn't wired, so skip it.
+  if (!kIsWeb) {
+    firebaseReady = Firebase.initializeApp().then((_) => true).catchError((_) => false);
+  }
 }
+
+/// Resolves once Firebase has initialised (false when it could not).
+Future<bool> firebaseReady = Future.value(false);
 
 /// Wasla — وصلة
 ///
@@ -61,7 +62,8 @@ class _WaslaAppState extends ConsumerState<WaslaApp> {
     // Keep an already-signed-in customer's push token fresh on every launch,
     // and send a tapped order notification to that order's tracking screen.
     if (!kIsWeb) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
+      WidgetsBinding.instance.addPostFrameCallback((_) async {
+        if (!await firebaseReady || !mounted) return;
         final push = ref.read(pushServiceProvider);
         push.registerIfSignedIn();
         push.wireOrderTaps((orderId) => pendingDeepLink.value = '/orders/$orderId');

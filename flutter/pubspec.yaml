@@ -58,6 +58,7 @@ dependencies:
   qr_flutter: ^4.1.0
   flutter_localizations:
     sdk: flutter
+  cached_network_image: ^4.0.7
 
 dev_dependencies:
   flutter_test:

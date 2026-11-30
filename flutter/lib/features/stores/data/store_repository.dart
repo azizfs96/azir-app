@@ -85,7 +85,10 @@ final storefrontProvider = FutureProvider.family<Storefront, String>(
 /// full network round trip. Fire-and-forget: a failure here just means the
 /// tap falls back to fetching normally.
 void prefetchStorefronts(WidgetRef ref, Iterable<String> tokens) {
-  for (final token in tokens.take(12)) {
+  // Only the first few: a supermarket storefront is a few hundred KB even
+  // compressed, and warming a dozen of them would compete with the screen the
+  // customer is actually about to open.
+  for (final token in tokens.take(4)) {
     ref.read(storefrontProvider(token).future).ignore();
   }
 }

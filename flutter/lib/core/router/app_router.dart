@@ -10,6 +10,7 @@ import '../../features/booking/presentation/confirmation_screen.dart';
 import '../../features/menu/cart_screen.dart';
 import '../../features/grocery/grocery_categories_screen.dart';
 import '../../features/grocery/grocery_category_screen.dart';
+import '../../features/menu/order_repository.dart';
 import '../../features/menu/order_status_screen.dart';
 import '../../features/menu/orders_screen.dart';
 import '../../features/menu/invoice_screen.dart';
@@ -131,6 +132,9 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           // Arriving straight from checkout (`?placed=1`) opens the screen on its
           // confirmation; reaching it from the orders list is plain tracking.
           justPlaced: state.uri.queryParameters['placed'] == '1',
+          // Checkout hands over the order it just received, so the tracker
+          // paints immediately instead of refetching behind a skeleton.
+          initial: state.extra is OrderResult ? state.extra! as OrderResult : null,
         ),
       ),
       GoRoute(

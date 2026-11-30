@@ -950,7 +950,7 @@ class _CheckoutBarState extends ConsumerState<_CheckoutBar> {
             branchId: branchId,
           );
       if (!mounted) return;
-      _confirm(order.id);
+      _confirm(order);
     } on Object catch (error) {
       final failure = ApiFailure.from(error);
 
@@ -967,7 +967,7 @@ class _CheckoutBarState extends ConsumerState<_CheckoutBar> {
         );
         if (!mounted) return;
         if (match != null) {
-          _confirm(match.id); // it went through after all — open it, don't resend
+          _confirm(match); // it went through after all — open it, don't resend
           return;
         }
         setState(() {
@@ -990,13 +990,15 @@ class _CheckoutBarState extends ConsumerState<_CheckoutBar> {
   /// Move to the confirmation once we KNOW the order exists: clear the cart and
   /// REPLACE this screen with tracking, so Back returns to the store and can
   /// never re-submit. `placed=1` tells tracking to open on its confirmation.
-  void _confirm(int orderId) {
+  void _confirm(OrderResult order) {
     AppHaptics.success();
     ref.read(cartProvider.notifier).clear();
     // The orders list and the home "reorder" shortcut are cached for the
     // session — refresh them so the new order shows up without a restart.
     invalidateOrderCaches(ref);
-    context.pushReplacement('/orders/$orderId?placed=1');
+    // The server already returned the full order: hand it to the tracker so it
+    // renders at once instead of showing a skeleton while it refetches.
+    context.pushReplacement('/orders/${order.id}?placed=1', extra: order);
   }
 
   @override

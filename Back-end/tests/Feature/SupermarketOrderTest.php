@@ -144,7 +144,7 @@ class SupermarketOrderTest extends TestCase
         $this->assertFalse($json['configuration']['order_dine_in']);
         $this->assertEquals(10.0, $json['configuration']['delivery_fee']);
 
-        $milk = collect($json['menu']['categories'][0]['items'])->firstWhere('name_ar', 'حليب طازج');
+        $milk = collect($json['menu']['categories'][0]['items'])->firstWhere('name', 'حليب طازج');
         $this->assertSame(6.5, $milk['price']);
         $this->assertEquals(8.0, $milk['compare_at_price']);
         $this->assertSame(19, $milk['discount_percent']);
@@ -218,7 +218,7 @@ class SupermarketOrderTest extends TestCase
         MenuItem::withoutTenancy()->whereKey($this->milk->id)->update(['stock_quantity' => 0]);
 
         $json = $this->getJson("/api/v1/stores/{$this->store->public_token}")->assertOk()->json();
-        $milk = collect($json['menu']['categories'][0]['items'])->firstWhere('name_ar', 'حليب طازج');
+        $milk = collect($json['menu']['categories'][0]['items'])->firstWhere('name', 'حليب طازج');
 
         $this->assertFalse($milk['in_stock']);
     }

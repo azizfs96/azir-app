@@ -140,7 +140,7 @@ class CatalogLibraryTest extends TestCase
         app(TenantContext::class)->setTenant(null);
         $this->app->forgetInstance(TenantContext::class);
         $json = $this->getJson("/api/v1/stores/{$this->store->public_token}")->assertOk()->json();
-        $shown = collect($json['menu']['categories'])->flatMap(fn ($c) => $c['items'])->firstWhere('name_ar', 'حليب المراعي كامل الدسم');
+        $shown = collect($json['menu']['categories'])->flatMap(fn ($c) => $c['items'])->firstWhere('name', 'حليب المراعي كامل الدسم');
         $this->assertNotNull($shown);
         $this->assertSame('https://cdn.example.com/p/a1.jpg', $shown['image']);
     }

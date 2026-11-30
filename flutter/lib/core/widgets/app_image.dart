@@ -1,3 +1,7 @@
+import 'dart:io' show Platform;
+
+import 'package:cached_network_image/cached_network_image.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 
 import '../theme/app_theme.dart';
@@ -7,9 +11,11 @@ import '../theme/app_theme.dart';
 /// in — no white flash, no hard pop, no layout shift. Falls back to [error] when
 /// there is no URL or the load fails.
 ///
-/// Zero dependencies: it relies on Flutter's in-memory ImageCache (repeat views
-/// within a session are instant). Disk caching / BlurHash placeholders are a
-/// later enhancement that needs backend support.
+/// Performance, which is most of what a product grid is:
+///  - bytes are cached on DISK (cached_network_image), so a store opened
+///    yesterday paints its photos from storage, not from the network;
+///  - the image is decoded at the size of its slot (memCacheWidth), not at the
+///    1000-px size it was uploaded in — a 64-pt thumbnail costs a 64-pt decode.
 class AppImage extends StatelessWidget {
   const AppImage({
     super.key,
@@ -32,6 +38,11 @@ class AppImage extends StatelessWidget {
   /// The holding colour while the image decodes. Defaults to a warm neutral.
   final Color? placeholderColor;
 
+  /// Widget tests have no disk and no platform channels for the cache
+  /// manager; they fall back to the plain network image (which fails fast
+  /// into [error] under the test HTTP overrides, exactly as before).
+  static final bool _useDiskCache = !kIsWeb && !Platform.environment.containsKey('FLUTTER_TEST');
+
   @override
   Widget build(BuildContext context) {
     final bg = placeholderColor ?? AppColors.ink100;
@@ -41,29 +52,66 @@ class AppImage extends StatelessWidget {
     final u = url;
     if (u == null || u.isEmpty) return _fill(bg, fallback);
 
-    return Image.network(
-      u,
-      fit: fit,
-      alignment: alignment,
-      gaplessPlayback: true,
-      frameBuilder: (context, child, frame, wasSynchronouslyLoaded) {
-        if (wasSynchronouslyLoaded) return child; // already in memory cache
-        return AnimatedSwitcher(
-          duration: AppMotion.dur(context, AppMotion.base),
-          switchInCurve: Curves.easeOut,
-          // Tight constraints for the fading children: with the default loose
-          // Stack an async-loaded image sizes to its own aspect ratio inside
-          // the slot and `BoxFit.cover` never fills it (letterboxing).
-          layoutBuilder: (current, previous) => Stack(
-            fit: StackFit.expand,
-            children: [...previous, ?current],
-          ),
-          child: frame == null ? _fill(bg, null) : child,
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        // Decode no larger than the slot needs (in device pixels), with a
+        // little headroom for `cover` crops. Unbounded slots decode fully.
+        final dpr = MediaQuery.devicePixelRatioOf(context);
+        final w = constraints.maxWidth.isFinite ? (constraints.maxWidth * dpr * 1.15).round() : null;
+        final h = constraints.maxHeight.isFinite ? (constraints.maxHeight * dpr * 1.15).round() : null;
+        final target = w != null && h != null ? (w >= h ? w : null) : w;
+        final targetH = w != null && h != null && h > w ? h : null;
+
+        if (!_useDiskCache) {
+          return Image.network(
+            u,
+            fit: fit,
+            alignment: alignment,
+            gaplessPlayback: true,
+            cacheWidth: target,
+            cacheHeight: targetH,
+            frameBuilder: (context, child, frame, wasSynchronouslyLoaded) {
+              if (wasSynchronouslyLoaded) return child;
+              return _fade(context, frame == null ? _fill(bg, null) : child);
+            },
+            errorBuilder: (_, _, _) => _fill(bg, fallback),
+          );
+        }
+
+        return CachedNetworkImage(
+          imageUrl: u,
+          fit: fit,
+          alignment: alignment is Alignment ? alignment as Alignment : Alignment.center,
+          memCacheWidth: target,
+          memCacheHeight: targetH,
+          fadeInDuration: AppMotion.dur(context, AppMotion.base),
+          fadeOutDuration: AppMotion.dur(context, AppMotion.fast),
+          placeholderFadeInDuration: Duration.zero,
+          useOldImageOnUrlChange: true,
+          placeholder: (_, _) => _fill(bg, null),
+          errorWidget: (_, _, _) => _fill(bg, fallback),
+          imageBuilder: alignment is Alignment
+              ? null
+              // Directional alignment (centerEnd) needs the text direction, which
+              // CachedNetworkImage's own Image does not resolve.
+              : (context, provider) => Image(image: provider, fit: fit, alignment: alignment, gaplessPlayback: true),
         );
       },
-      errorBuilder: (_, _, _) => _fill(bg, fallback),
     );
   }
+
+  Widget _fade(BuildContext context, Widget child) => AnimatedSwitcher(
+        duration: AppMotion.dur(context, AppMotion.base),
+        switchInCurve: Curves.easeOut,
+        // Tight constraints for the fading children: with the default loose
+        // Stack an async-loaded image sizes to its own aspect ratio inside
+        // the slot and `BoxFit.cover` never fills it (letterboxing).
+        layoutBuilder: (current, previous) => Stack(
+          fit: StackFit.expand,
+          children: [...previous, ?current],
+        ),
+        child: child,
+      );
 
   Widget _fill(Color bg, Widget? child) =>
       Container(color: bg, alignment: Alignment.center, child: child);

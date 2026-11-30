@@ -25,13 +25,17 @@ import 'reorder_action.dart';
 /// guessing.
 /// ============================================================================
 class OrderStatusScreen extends ConsumerStatefulWidget {
-  const OrderStatusScreen({super.key, required this.orderId, this.justPlaced = false});
+  const OrderStatusScreen({super.key, required this.orderId, this.justPlaced = false, this.initial});
 
   final int orderId;
 
   /// True when reached straight from checkout: the screen opens on a clear
   /// confirmation of the just-placed order, which then settles into tracking.
   final bool justPlaced;
+
+  /// The order as checkout received it — rendered at once while the provider
+  /// confirms it from the server, so there is no skeleton between the two.
+  final OrderResult? initial;
 
   @override
   ConsumerState<OrderStatusScreen> createState() => _OrderStatusScreenState();
@@ -107,7 +111,12 @@ class _OrderStatusScreenState extends ConsumerState<OrderStatusScreen> with Widg
   Widget build(BuildContext context) {
     final orderId = widget.orderId;
     final s = Strings.of(context);
-    final order = ref.watch(orderProvider(orderId));
+    final fetched = ref.watch(orderProvider(orderId));
+    // Seed the first paint with the order checkout already holds; the fetch
+    // then takes over silently (same data, no visible swap).
+    final order = fetched.isLoading && fetched.value == null && widget.initial != null
+        ? AsyncValue<OrderResult>.data(widget.initial!)
+        : fetched;
 
     // A supermarket order gets the grocery template's own tracker (the owner's
     // Figma "Order Tracking" design). Polling, the just-placed banner and the

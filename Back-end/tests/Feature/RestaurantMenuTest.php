@@ -316,7 +316,7 @@ class RestaurantMenuTest extends TestCase
 
         $dishes = $menu['categories'][0]['items'];
         $this->assertCount(1, $dishes, 'An inactive dish leaked to the storefront.');
-        $this->assertSame('بيج تيستي', $dishes[0]['name_ar']);
+        $this->assertSame('بيج تيستي', $dishes[0]['name']);
         $this->assertSame(5.0, (float) $dishes[0]['option_groups'][0]['options'][1]['price_delta']);
 
         // Restaurant configuration falls back to the engine's defaults.
