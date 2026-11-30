@@ -41,14 +41,6 @@ class PushService {
       final settings = await messaging.requestPermission(alert: true, badge: true, sound: true);
       if (settings.authorizationStatus == AuthorizationStatus.denied) return;
 
-      // Show the banner even when the app is in the foreground (iOS otherwise
-      // suppresses it), so an order update is never silently missed.
-      await messaging.setForegroundNotificationPresentationOptions(
-        alert: true,
-        badge: true,
-        sound: true,
-      );
-
       // On iOS the FCM token only resolves once APNs has handed a token to the
       // app (AppDelegate calls registerForRemoteNotifications at launch). That
       // can lag a second or two behind permission, so wait for it.
@@ -79,6 +71,15 @@ class PushService {
   void wireOrderTaps(void Function(int orderId) openOrder) {
     if (_tapsWired) return;
     _tapsWired = true;
+
+    // Show the banner even when the app is in the foreground (iOS otherwise
+    // suppresses it), so an order update is never silently missed. Set on
+    // every launch, before and independent of the permission flow: it is a
+    // persisted device setting, and the customer may be on the tracking screen
+    // when the first update lands.
+    FirebaseMessaging.instance
+        .setForegroundNotificationPresentationOptions(alert: true, badge: true, sound: true)
+        .catchError((_) {});
 
     // Cold start (app was terminated): the launch message. Navigate after the
     // router has settled its initial route, otherwise the push is dropped and
