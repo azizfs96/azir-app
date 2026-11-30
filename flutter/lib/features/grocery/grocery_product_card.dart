@@ -108,7 +108,7 @@ class GroceryProductCard extends ConsumerWidget {
           decoration: BoxDecoration(
             color: Gr.surface,
             borderRadius: BorderRadius.circular(imageRadius),
-            border: Border.all(color: Gr.frame),
+            border: Border.all(color: Gr.frame, width: 0.6),
           ),
           clipBehavior: Clip.antiAlias,
           child: Stack(
@@ -124,7 +124,7 @@ class GroceryProductCard extends ConsumerWidget {
                         0, 0, 0, 1, 0,
                       ]),
                 child: Padding(
-                  padding: EdgeInsets.all(_minimal ? 12 : 8),
+                  padding: EdgeInsets.all(_minimal ? 8 : 6),
                   child: AppImage(
                     url: logoUrlOf(item.image),
                     fit: BoxFit.contain,

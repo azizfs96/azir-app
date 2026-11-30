@@ -18,7 +18,7 @@ abstract final class Gr {
   static const surface = Color(0xFFFFFFFF); // cards, pills, tiles
   static const surface2 = Color(0xFFEDF0ED); // dividers, inactive rank chips
   static const line = Color(0xFFEDF0ED);
-  static const frame = Color(0xFFE3E6E3); // 1pt outline around product tiles
+  static const frame = Color(0xFFDCDFDC); // hairline outline around product tiles
   static const ink = Color(0xFF0B0F0C); // primary text
   static const ink2 = Color(0xFF737875); // secondary (greeting, "see all")
   static const ink3 = Color(0xFF8C918F); // captions, units, placeholders
