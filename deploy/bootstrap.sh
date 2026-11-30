@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ============================================================================
-# Azir — rebuild a production server from NOTHING (Ubuntu 22.04/24.04).
+# Azir — rebuild a production server from NOTHING (Ubuntu 22.04 / 24.04 / 26.04).
 #
 #   curl -fsSL https://raw.githubusercontent.com/azizfs96/azir-app/main/deploy/bootstrap.sh -o bootstrap.sh
 #   sudo DB_PASSWORD='...' SEED_OWNER_PASSWORD='...' CERT_EMAIL='you@azir.sa' bash bootstrap.sh
@@ -37,23 +37,41 @@ die() { printf '\n\033[1;31mERROR: %s\033[0m\n' "$*" >&2; exit 1; }
 [ -n "$CERT_EMAIL" ] || die "set CERT_EMAIL='...' (Let's Encrypt contact)"
 
 # ---------------------------------------------------------------------------
-say "1/8 Packages (PHP 8.4, Nginx, MySQL, Node 20, Composer)"
+say "1/8 Packages (PHP, Nginx, MySQL, Node, Composer)"
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -qq
-apt-get install -y -qq software-properties-common ca-certificates curl gnupg >/dev/null
-add-apt-repository -y ppa:ondrej/php >/dev/null 2>&1 || true
-apt-get update -qq
-apt-get install -y -qq nginx mysql-server git unzip certbot python3-certbot-nginx \
-  php8.4-fpm php8.4-cli php8.4-mysql php8.4-mbstring php8.4-xml php8.4-curl \
-  php8.4-gd php8.4-zip php8.4-bcmath php8.4-intl >/dev/null
-update-alternatives --set php /usr/bin/php8.4 >/dev/null 2>&1 || true
+apt-get install -y -qq software-properties-common ca-certificates curl gnupg lsb-release >/dev/null
+# PHP: the app needs >= 8.3. Ubuntu 22.04/24.04 get 8.4 from the ondrej PPA;
+# newer releases (26.04+) ship 8.5 natively and the PPA has no build for them.
+CODENAME="$(lsb_release -cs 2>/dev/null || echo unknown)"
+case "$CODENAME" in
+  jammy|noble) add-apt-repository -y ppa:ondrej/php >/dev/null 2>&1 || true; apt-get update -qq ;;
+esac
+PHP_VERSION="${PHP_VERSION:-}"
+if [ -z "$PHP_VERSION" ]; then
+  for v in 8.4 8.5 8.3; do
+    if apt-cache policy "php$v-fpm" 2>/dev/null | grep -q "Candidate: [0-9]"; then PHP_VERSION=$v; break; fi
+  done
+fi
+[ -n "$PHP_VERSION" ] || die "no PHP 8.3+ package found for this Ubuntu ($CODENAME)"
+echo "    PHP $PHP_VERSION"
+apt-get install -y -qq nginx mysql-server git unzip certbot python3-certbot-nginx openssl \
+  "php$PHP_VERSION-fpm" "php$PHP_VERSION-cli" "php$PHP_VERSION-mysql" "php$PHP_VERSION-mbstring" \
+  "php$PHP_VERSION-xml" "php$PHP_VERSION-curl" "php$PHP_VERSION-gd" "php$PHP_VERSION-zip" \
+  "php$PHP_VERSION-bcmath" "php$PHP_VERSION-intl" >/dev/null
+update-alternatives --set php "/usr/bin/php$PHP_VERSION" >/dev/null 2>&1 || true
 if ! command -v composer >/dev/null; then
   curl -sS https://getcomposer.org/installer | php -- --quiet && mv composer.phar /usr/local/bin/composer
 fi
+# Node >= 20: the distro package when it is new enough, NodeSource otherwise.
 if ! command -v node >/dev/null || [ "$(node -v | cut -c2-3)" -lt 20 ]; then
-  curl -fsSL https://deb.nodesource.com/setup_20.x | bash - >/dev/null && apt-get install -y -qq nodejs >/dev/null
+  if apt-cache policy nodejs | grep -q "Candidate: \(2[0-9]\|[3-9][0-9]\)\."; then
+    apt-get install -y -qq nodejs npm >/dev/null
+  else
+    curl -fsSL https://deb.nodesource.com/setup_20.x | bash - >/dev/null && apt-get install -y -qq nodejs >/dev/null
+  fi
 fi
-systemctl enable --now php8.4-fpm mysql nginx >/dev/null
+systemctl enable --now "php$PHP_VERSION-fpm" mysql nginx >/dev/null
 
 # ---------------------------------------------------------------------------
 say "2/8 MySQL database + user"
@@ -129,19 +147,34 @@ for h in api.azir.sa portal.azir.sa azir.sa; do
   ln -sf "/etc/nginx/sites-available/$h.conf" "/etc/nginx/sites-enabled/$h.conf"
 done
 rm -f /etc/nginx/sites-enabled/default
-# The site files reference the certificates; serve plain HTTP until they exist.
-if [ ! -d /etc/letsencrypt/live/api.azir.sa ]; then
-  say "    SSL certificates (Let's Encrypt) — DNS for api/portal/azir.sa must already point here"
+# The site file names the PHP-FPM socket; match the version installed above.
+sed -i "s#/run/php/php[0-9.]*-fpm.sock#/run/php/php$PHP_VERSION-fpm.sock#" /etc/nginx/sites-available/api.azir.sa.conf
+
+# SSL: one Let's Encrypt certificate for every host. DNS for api/portal/azir.sa
+# must already point here; until it does, a temporary self-signed certificate
+# keeps Nginx serving, and re-running this script swaps in the real one.
+CERT_DIR=/etc/letsencrypt/live/api.azir.sa
+if [ ! -f "$CERT_DIR/fullchain.pem" ]; then
+  say "    SSL certificates (Let's Encrypt)"
+  DOMS="-d api.azir.sa -d portal.azir.sa -d azir.sa"
+  getent hosts www.azir.sa >/dev/null && DOMS="$DOMS -d www.azir.sa"
   systemctl stop nginx
-  certbot certonly --standalone --non-interactive --agree-tos -m "$CERT_EMAIL" \
-    -d api.azir.sa -d portal.azir.sa -d azir.sa -d www.azir.sa \
-    --cert-name api.azir.sa || die "certbot failed — check DNS, then re-run this script"
-  # One certificate covers all hosts; point every site file at it.
-  for h in portal.azir.sa azir.sa; do
-    sed -i "s#/etc/letsencrypt/live/$h/#/etc/letsencrypt/live/api.azir.sa/#g" "/etc/nginx/sites-available/$h.conf"
-  done
+  # shellcheck disable=SC2086
+  if certbot certonly --standalone --non-interactive --agree-tos -m "$CERT_EMAIL" $DOMS --cert-name api.azir.sa; then
+    echo "    certificates issued"
+  else
+    echo "    certbot FAILED (DNS not pointing at this server yet?) — using a temporary self-signed certificate."
+    echo "    Point the DNS here, then re-run this script to get the real certificate."
+    mkdir -p /etc/ssl/azir
+    [ -f /etc/ssl/azir/fullchain.pem ] || openssl req -x509 -nodes -newkey rsa:2048 -days 365 \
+      -subj "/CN=azir.sa" -keyout /etc/ssl/azir/privkey.pem -out /etc/ssl/azir/fullchain.pem >/dev/null 2>&1
+    CERT_DIR=/etc/ssl/azir
+  fi
   systemctl start nginx
 fi
+for h in api.azir.sa portal.azir.sa azir.sa; do
+  sed -i "s#/etc/letsencrypt/live/[a-z.]*/#$CERT_DIR/#g" "/etc/nginx/sites-available/$h.conf"
+done
 nginx -t && systemctl reload nginx
 
 # ---------------------------------------------------------------------------
