@@ -47,22 +47,27 @@ class AddressRepository {
     return [for (final a in data) CustomerAddress.fromJson(a as Map<String, dynamic>)];
   }
 
-  Future<void> add({
+  /// Creates the address and returns it as the server stored it (with its id),
+  /// or null if the response carried no usable row.
+  Future<CustomerAddress?> add({
     required String label,
     required String addressText,
     String? details,
     double? latitude,
     double? longitude,
     bool isDefault = false,
-  }) =>
-      _api.post('/me/addresses', body: {
-        'label': label,
-        'address_text': addressText,
-        if (details != null && details.isNotEmpty) 'details': details,
-        'latitude': ?latitude,
-        'longitude': ?longitude,
-        'is_default': isDefault,
-      });
+  }) async {
+    final json = await _api.post('/me/addresses', body: {
+      'label': label,
+      'address_text': addressText,
+      if (details != null && details.isNotEmpty) 'details': details,
+      'latitude': ?latitude,
+      'longitude': ?longitude,
+      'is_default': isDefault,
+    });
+    final row = json['data'] is Map<String, dynamic> ? json['data'] as Map<String, dynamic> : json;
+    return row['id'] is int ? CustomerAddress.fromJson(row) : null;
+  }
 
   Future<void> remove(int id) => _api.delete('/me/addresses/$id');
 }

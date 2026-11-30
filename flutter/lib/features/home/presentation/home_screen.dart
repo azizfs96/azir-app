@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/haptics.dart';
+import '../../../core/location/location_onboarding.dart';
 import '../../../core/localization/strings.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../menu/order_repository.dart';
@@ -56,6 +57,8 @@ class HomeScreen extends ConsumerWidget {
           onRefresh: () async => ref.invalidate(myStoresProvider),
           child: CustomScrollView(
             slivers: [
+              // First launch: detect + confirm the customer's location (invisible).
+              const SliverToBoxAdapter(child: LaunchLocationGate()),
               SliverToBoxAdapter(
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(20, 24, 20, 8),

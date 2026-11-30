@@ -535,6 +535,18 @@ class Strings {
         _ => _('الدفع في المتجر', 'Pay at the store'),
       };
 
+  // Automatic location on launch
+  String get locationConfirmTitle => _('هل هذا موقعك؟', 'Is this your location?');
+  String get locationConfirmHint => _('حددنا موقعك تلقائياً لنعرض لك رسوم التوصيل والمتاجر القريبة بدقة. أكّده أو غيّره.', 'We detected your location to show accurate delivery fees and nearby stores. Confirm it or change it.');
+  String get locationConfirmButton => _('نعم، هذا موقعي', 'Yes, this is my location');
+  String get locationChangeButton => _('تغيير الموقع', 'Change location');
+  String get locationUpdateTitle => _('يبدو أنك في موقع مختلف', 'You seem to be somewhere else');
+  String get locationUpdateHint => _('هل تريد تحديث موقعك المحفوظ إلى موقعك الحالي؟', 'Update your saved location to where you are now?');
+  String get locationUpdateButton => _('تحديث إلى الموقع الحالي', 'Update to current location');
+  String get locationKeepButton => _('إبقاء المحفوظ', 'Keep saved');
+  String get locationDetected => _('موقعك الحالي', 'Your current location');
+  String get locationSavedCaption => _('الموقع المحفوظ', 'Saved location');
+
   // Status (spec §19)
   String status(String value) => switch (value) {
         'pending' => _('بالانتظار', 'Pending'),

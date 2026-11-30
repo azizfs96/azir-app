@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:latlong2/latlong.dart' show LatLng;
 
 import '../../features/auth/data/auth_repository.dart';
 import '../../features/auth/presentation/phone_screen.dart';
@@ -153,7 +154,13 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(
         path: '/addresses/new',
-        builder: (context, state) => const MapPickerScreen(),
+        builder: (context, state) => MapPickerScreen(initialCenter: state.extra as LatLng?),
+      ),
+      // The launch flow's picker: open to guests (no sign-in), saves the pick
+      // on the device as the default location and returns it to the sheet.
+      GoRoute(
+        path: '/location/pick',
+        builder: (context, state) => MapPickerScreen(initialCenter: state.extra as LatLng?, forLaunch: true),
       ),
       GoRoute(
         path: '/cars',

@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../core/haptics.dart';
 import '../../core/localization/strings.dart';
+import '../../core/location/saved_location.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/app_image.dart';
 import '../menu/address_repository.dart';
@@ -354,16 +355,18 @@ class _TopBar extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final addresses = ref.watch(addressesProvider).asData?.value ?? const <CustomerAddress>[];
     final address = addresses.where((a) => a.isDefault).firstOrNull ?? addresses.firstOrNull;
-    final location = address == null
-        ? s.groceryChooseLocation
-        : (address.addressText.trim().isNotEmpty ? address.addressText : address.label);
+    // A guest has no address book yet; the location confirmed on launch stands in.
+    final saved = ref.watch(savedLocationProvider).asData?.value;
+    final location = address != null
+        ? (address.addressText.trim().isNotEmpty ? address.addressText : address.label)
+        : (saved?.addressText.trim().isNotEmpty == true ? saved!.addressText : s.groceryChooseLocation);
 
     return Row(
       children: [
         // Location pill (Figma "Location").
         Flexible(
           child: GestureDetector(
-            onTap: () => context.push('/addresses'),
+            onTap: () => context.push(address != null ? '/addresses' : '/location/pick'),
             child: Container(
               height: 42,
               padding: const EdgeInsets.symmetric(horizontal: 12),

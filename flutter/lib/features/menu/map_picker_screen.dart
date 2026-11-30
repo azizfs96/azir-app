@@ -5,12 +5,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:geocoding/geocoding.dart' as geo;
 import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart';
 
 import '../../core/localization/strings.dart';
+import '../../core/location/geocode.dart';
+import '../../core/location/saved_location.dart';
 import '../../core/theme/app_theme.dart';
+import '../auth/data/auth_repository.dart';
 import 'address_repository.dart';
 
 /// ============================================================================
@@ -22,7 +24,15 @@ import 'address_repository.dart';
 /// store inherits it — the customer sets their location ONCE in the app.
 /// ============================================================================
 class MapPickerScreen extends ConsumerStatefulWidget {
-  const MapPickerScreen({super.key});
+  const MapPickerScreen({super.key, this.initialCenter, this.forLaunch = false});
+
+  /// Where to open (the GPS fix the launch sheet showed); null = locate now.
+  final LatLng? initialCenter;
+
+  /// Opened from the launch "confirm your location" flow: works for guests,
+  /// saves the pick on the device as the default location (and in the address
+  /// book too when signed in), and returns it to the caller.
+  final bool forLaunch;
 
   @override
   ConsumerState<MapPickerScreen> createState() => _MapPickerScreenState();
@@ -43,8 +53,14 @@ class _MapPickerScreenState extends ConsumerState<MapPickerScreen> {
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _useMyLocation(initial: true));
-    _resolve(_center);
+    final start = widget.initialCenter;
+    if (start != null) {
+      _center = start;
+      _resolve(start);
+    } else {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _useMyLocation(initial: true));
+      _resolve(_center);
+    }
   }
 
   @override
@@ -60,18 +76,12 @@ class _MapPickerScreenState extends ConsumerState<MapPickerScreen> {
     // save, the customer just types the address label themselves.
     if (kIsWeb) return;
     setState(() => _resolving = true);
-    try {
-      final marks = await geo.placemarkFromCoordinates(point.latitude, point.longitude);
-      final p = marks.firstOrNull;
-      final parts = [p?.subLocality, p?.thoroughfare, p?.locality]
-          .where((s) => (s ?? '').isNotEmpty)
-          .toList();
-      setState(() => _address = parts.isEmpty ? null : parts.join('، '));
-    } catch (_) {
-      // Geocoding can fail offline; the pin's coordinates are still saved.
-    } finally {
-      if (mounted) setState(() => _resolving = false);
-    }
+    final text = await describePoint(point.latitude, point.longitude);
+    if (!mounted) return;
+    setState(() {
+      _address = text;
+      _resolving = false;
+    });
   }
 
   Future<void> _useMyLocation({bool initial = false}) async {
@@ -102,22 +112,42 @@ class _MapPickerScreenState extends ConsumerState<MapPickerScreen> {
 
   Future<void> _save() async {
     setState(() => _saving = true);
+    final addressText = _address ?? coordinateText(_center.latitude, _center.longitude);
     try {
-      await ref.read(addressRepositoryProvider).add(
-            label: _label,
-            addressText: _address ?? '${_center.latitude.toStringAsFixed(5)}, ${_center.longitude.toStringAsFixed(5)}',
-            details: _details.text.trim(),
-            latitude: _center.latitude,
-            longitude: _center.longitude,
-          );
-      ref.invalidate(addressesProvider);
+      final signedIn = await ref.read(authRepositoryProvider).isSignedIn();
+      int? serverId;
+      if (signedIn) {
+        final created = await ref.read(addressRepositoryProvider).add(
+              label: _label,
+              addressText: addressText,
+              details: _details.text.trim(),
+              latitude: _center.latitude,
+              longitude: _center.longitude,
+              isDefault: widget.forLaunch,
+            );
+        serverId = created?.id;
+        ref.invalidate(addressesProvider);
+      }
+      SavedLocation? picked;
+      if (widget.forLaunch) {
+        // The device copy is the default location from now on (guest or not).
+        picked = SavedLocation(
+          latitude: _center.latitude,
+          longitude: _center.longitude,
+          addressText: addressText,
+          label: _label,
+          serverAddressId: serverId,
+          confirmedAt: DateTime.now(),
+        );
+        await ref.read(savedLocationProvider.notifier).set(picked);
+      }
       if (!mounted) return;
       // Reached via sign-in → go(next) there is nothing underneath to pop to;
       // land on the address list instead of a blank route.
       if (context.canPop()) {
-        context.pop();
+        context.pop(picked);
       } else {
-        context.go('/addresses');
+        context.go(signedIn ? '/addresses' : '/');
       }
     } catch (_) {
       if (mounted) setState(() => _saving = false);

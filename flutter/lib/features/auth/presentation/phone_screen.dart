@@ -9,6 +9,7 @@ import '../../../core/config/server_dialog.dart';
 
 import '../../../core/localization/strings.dart';
 import '../../../core/network/api_client.dart';
+import '../../../core/location/location_onboarding.dart';
 import '../../../core/push/push_service.dart';
 import '../../../core/theme/app_theme.dart';
 import '../data/auth_repository.dart';
@@ -68,6 +69,9 @@ class _PhoneScreenState extends ConsumerState<PhoneScreen> {
 
       // Now that there's an account, register this device for order-update push.
       unawaited(ref.read(pushServiceProvider).registerIfSignedIn());
+      // The location confirmed while browsing as a guest becomes this account's
+      // default delivery address — nothing to type at checkout.
+      unawaited(ref.read(locationOnboardingProvider).syncAfterSignIn());
 
       if (!mounted) return;
       context.go(widget.redirectTo ?? '/');
