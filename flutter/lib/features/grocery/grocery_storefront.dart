@@ -363,6 +363,15 @@ class _TopBar extends ConsumerWidget {
 
     return Row(
       children: [
+        // Leave the store: back to the app's own home (my stores). The store
+        // is a destination inside the app, and the design's bar had no exit.
+        GrCircleButton(
+          icon: 'back',
+          flipForRtl: true,
+          onTap: () => context.canPop() ? context.pop() : context.go('/'),
+          semanticLabel: s.backToHome,
+        ),
+        const SizedBox(width: 8),
         // Location pill (Figma "Location").
         Flexible(
           child: GestureDetector(

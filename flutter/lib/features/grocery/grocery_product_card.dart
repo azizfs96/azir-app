@@ -100,12 +100,15 @@ class GroceryProductCard extends ConsumerWidget {
         ? glyph
         : Image.asset(fixed, fit: BoxFit.cover, errorBuilder: (_, _, _) => glyph);
 
+    // A thin outlined frame (no drop shadow) with the photo set inside it:
+    // product packshots come on white, so the frame reads as one flat tile
+    // the way a supermarket catalogue does, not as a floating white block.
     Widget image(double? height) => Container(
           height: height,
           decoration: BoxDecoration(
             color: Gr.surface,
             borderRadius: BorderRadius.circular(imageRadius),
-            boxShadow: Gr.cardShadow,
+            border: Border.all(color: Gr.frame),
           ),
           clipBehavior: Clip.antiAlias,
           child: Stack(
@@ -120,11 +123,14 @@ class GroceryProductCard extends ConsumerWidget {
                         0.2126, 0.7152, 0.0722, 0, 0,
                         0, 0, 0, 1, 0,
                       ]),
-                child: AppImage(
-                  url: logoUrlOf(item.image),
-                  fit: BoxFit.cover,
-                  placeholderColor: Gr.surface,
-                  error: fallback,
+                child: Padding(
+                  padding: EdgeInsets.all(_minimal ? 12 : 8),
+                  child: AppImage(
+                    url: logoUrlOf(item.image),
+                    fit: BoxFit.contain,
+                    placeholderColor: Gr.surface,
+                    error: fallback,
+                  ),
                 ),
               ),
               if (!orderable)
