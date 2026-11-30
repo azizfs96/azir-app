@@ -158,16 +158,23 @@ if [ ! -f "$CERT_DIR/fullchain.pem" ]; then
   say "    SSL certificates (Let's Encrypt)"
   DOMS="-d api.azir.sa -d portal.azir.sa -d azir.sa"
   getent hosts www.azir.sa >/dev/null && DOMS="$DOMS -d www.azir.sa"
-  systemctl stop nginx
+  # Webroot mode with Nginx running: works directly and behind the Cloudflare
+  # proxy (which redirects the challenge to HTTPS — the site files serve the
+  # ACME path on 443 too). A first run has no certificate yet, so Nginx is
+  # started on a temporary self-signed one before the challenge.
+  mkdir -p /etc/ssl/azir /var/www/certbot
+  [ -f /etc/ssl/azir/fullchain.pem ] || openssl req -x509 -nodes -newkey rsa:2048 -days 365 \
+    -subj "/CN=azir.sa" -keyout /etc/ssl/azir/privkey.pem -out /etc/ssl/azir/fullchain.pem >/dev/null 2>&1
+  for h in api.azir.sa portal.azir.sa azir.sa; do
+    sed -i "s#/etc/letsencrypt/live/[a-z.]*/#/etc/ssl/azir/#g" "/etc/nginx/sites-available/$h.conf"
+  done
+  nginx -t >/dev/null 2>&1 && (systemctl start nginx; systemctl reload nginx)
   # shellcheck disable=SC2086
-  if certbot certonly --standalone --non-interactive --agree-tos -m "$CERT_EMAIL" $DOMS --cert-name api.azir.sa; then
+  if certbot certonly --webroot -w /var/www/certbot --non-interactive --agree-tos -m "$CERT_EMAIL" $DOMS --cert-name api.azir.sa; then
     echo "    certificates issued"
   else
-    echo "    certbot FAILED (DNS not pointing at this server yet?) — using a temporary self-signed certificate."
+    echo "    certbot FAILED (DNS not pointing at this server yet?) — staying on the temporary self-signed certificate."
     echo "    Point the DNS here, then re-run this script to get the real certificate."
-    mkdir -p /etc/ssl/azir
-    [ -f /etc/ssl/azir/fullchain.pem ] || openssl req -x509 -nodes -newkey rsa:2048 -days 365 \
-      -subj "/CN=azir.sa" -keyout /etc/ssl/azir/privkey.pem -out /etc/ssl/azir/fullchain.pem >/dev/null 2>&1
     CERT_DIR=/etc/ssl/azir
   fi
 fi
