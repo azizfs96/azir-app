@@ -65,7 +65,7 @@ if ! command -v composer >/dev/null; then
 fi
 # Node >= 20: the distro package when it is new enough, NodeSource otherwise.
 if ! command -v node >/dev/null || [ "$(node -v | cut -c2-3)" -lt 20 ]; then
-  if apt-cache policy nodejs | grep -q "Candidate: \(2[0-9]\|[3-9][0-9]\)\."; then
+  if apt-cache policy nodejs | grep "Candidate: \(2[0-9]\|[3-9][0-9]\)\." >/dev/null; then
     apt-get install -y -qq nodejs npm >/dev/null
   else
     curl -fsSL https://deb.nodesource.com/setup_20.x | bash - >/dev/null && apt-get install -y -qq nodejs >/dev/null
