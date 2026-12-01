@@ -29,6 +29,7 @@ class GrocerySearchScreen extends ConsumerStatefulWidget {
 
 class _GrocerySearchScreenState extends ConsumerState<GrocerySearchScreen> {
   final _controller = TextEditingController();
+  final _focus = FocusNode();
   String _query = '';
   List<String> _recent = const [];
 
@@ -38,11 +39,32 @@ class _GrocerySearchScreenState extends ConsumerState<GrocerySearchScreen> {
   void initState() {
     super.initState();
     _loadRecent();
+    // Raise the keyboard only once the push transition has finished: asking
+    // for it on the first frame makes the slide and the keyboard animate at
+    // the same time, which stutters on a real phone.
+    WidgetsBinding.instance.addPostFrameCallback((_) => _focusAfterTransition());
+  }
+
+  void _focusAfterTransition() {
+    if (!mounted) return;
+    final animation = ModalRoute.of(context)?.animation;
+    if (animation == null || animation.isCompleted) {
+      _focus.requestFocus();
+      return;
+    }
+    late void Function(AnimationStatus) onStatus;
+    onStatus = (status) {
+      if (status != AnimationStatus.completed) return;
+      animation.removeStatusListener(onStatus);
+      if (mounted) _focus.requestFocus();
+    };
+    animation.addStatusListener(onStatus);
   }
 
   @override
   void dispose() {
     _controller.dispose();
+    _focus.dispose();
     super.dispose();
   }
 
@@ -143,7 +165,15 @@ class _GrocerySearchScreenState extends ConsumerState<GrocerySearchScreen> {
                         onTap: () => context.canPop() ? context.pop() : context.go('/s/${widget.token}'),
                       ),
                       const SizedBox(width: 10),
-                      Expanded(child: _SearchField(controller: _controller, hint: s.grocerySearchFieldHint, onChanged: (v) => setState(() => _query = v), onSubmitted: _remember)),
+                      Expanded(
+                        child: _SearchField(
+                          controller: _controller,
+                          focusNode: _focus,
+                          hint: s.grocerySearchFieldHint,
+                          onChanged: (v) => setState(() => _query = v),
+                          onSubmitted: _remember,
+                        ),
+                      ),
                     ],
                   ),
                   const SizedBox(height: 22),
@@ -243,9 +273,16 @@ class _GrocerySearchScreenState extends ConsumerState<GrocerySearchScreen> {
 /// border and a soft 4pt ring, the search glyph at the start and a clear
 /// button at the end once there is text.
 class _SearchField extends StatelessWidget {
-  const _SearchField({required this.controller, required this.hint, required this.onChanged, required this.onSubmitted});
+  const _SearchField({
+    required this.controller,
+    required this.focusNode,
+    required this.hint,
+    required this.onChanged,
+    required this.onSubmitted,
+  });
 
   final TextEditingController controller;
+  final FocusNode focusNode;
   final String hint;
   final ValueChanged<String> onChanged;
   final ValueChanged<String> onSubmitted;
@@ -268,7 +305,7 @@ class _SearchField extends StatelessWidget {
           Expanded(
             child: TextField(
               controller: controller,
-              autofocus: true,
+              focusNode: focusNode,
               textInputAction: TextInputAction.search,
               onChanged: onChanged,
               onSubmitted: onSubmitted,

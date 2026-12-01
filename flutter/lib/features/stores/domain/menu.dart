@@ -182,16 +182,27 @@ class Menu {
   final List<MenuCategory> categories;
   final List<MenuItem> uncategorised;
 
+  // A menu is immutable, so the flattened / filtered views are computed once
+  // per instance. A supermarket menu holds thousands of products and these
+  // getters are read on every rebuild of the storefront, search and category
+  // screens (each keystroke, each keyboard show/hide) — recomputing and
+  // re-sorting them every time was a visible stall.
+  static final _allItems = Expando<List<MenuItem>>('allItems');
+  static final _featured = Expando<List<MenuItem>>('featured');
+  static final _deals = Expando<List<MenuItem>>('deals');
+
   /// Every orderable dish flattened — used for the "الأكثر طلباً" strip.
-  List<MenuItem> get allItems => [
+  List<MenuItem> get allItems => _allItems[this] ??= List.unmodifiable([
         ...categories.expand((c) => c.items),
         ...uncategorised,
-      ];
+      ]);
 
   /// Featured products, the merchant's most recent picks first (ties and
   /// undated ones keep menu order). The home screen shows only a few, so the
   /// product just marked "best seller" in the dashboard must be among them.
-  List<MenuItem> get featured {
+  List<MenuItem> get featured => _featured[this] ??= _computeFeatured();
+
+  List<MenuItem> _computeFeatured() {
     final picks = allItems.where((i) => i.isFeatured).toList();
     final order = {for (var i = 0; i < picks.length; i++) picks[i].id: i};
     picks.sort((a, b) {
@@ -201,14 +212,16 @@ class Menu {
       if (at != null && bt == null) return -1;
       return order[a.id]!.compareTo(order[b.id]!);
     });
-    return picks;
+    return List.unmodifiable(picks);
   }
 
   /// Discounted products, deepest discount first — "today's offers".
-  List<MenuItem> get deals {
+  List<MenuItem> get deals => _deals[this] ??= _computeDeals();
+
+  List<MenuItem> _computeDeals() {
     final list = allItems.where((i) => i.hasDiscount).toList();
     list.sort((a, b) => b.discountPercent!.compareTo(a.discountPercent!));
-    return list;
+    return List.unmodifiable(list);
   }
 
   bool get isEmpty => allItems.isEmpty;

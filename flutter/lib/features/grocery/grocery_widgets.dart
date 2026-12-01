@@ -345,7 +345,19 @@ String groceryGreeting(Strings s, [DateTime? now]) {
 }
 
 /// Category emoji per item id, for products without a photo.
-Map<int, String> glyphByItem(Menu menu) => {
-      for (final c in menu.categories)
-        for (final i in c.items) i.id: categoryGlyph(c.name),
-    };
+// Resolved once per category, not once per product (a supermarket has
+// thousands of products and this runs on every rebuild).
+Map<int, String> glyphByItem(Menu menu) {
+  final cached = _glyphs[menu];
+  if (cached != null) return cached;
+  final map = <int, String>{};
+  for (final c in menu.categories) {
+    final glyph = categoryGlyph(c.name);
+    for (final i in c.items) {
+      map[i.id] = glyph;
+    }
+  }
+  return _glyphs[menu] = map;
+}
+
+final _glyphs = Expando<Map<int, String>>('glyphByItem');

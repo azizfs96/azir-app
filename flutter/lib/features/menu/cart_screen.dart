@@ -46,10 +46,8 @@ class CartScreen extends ConsumerWidget {
     final canvas = supermarket ? Gr.cartCanvas : AppColors.cream;
     // The supermarket keeps its floating tab bar on the cart too, so the
     // customer can hop back to the store or categories without "back".
-    final navBar = Padding(
-      padding: EdgeInsets.only(bottom: GroceryNavBar.bottomInset(context)),
-      child: GroceryNavBar(token: token, active: GroceryTab.cart),
-    );
+    // The bar carries its own bottom inset, exactly as on the storefront.
+    final navBar = GroceryNavBar(token: token, active: GroceryTab.cart);
 
     return Scaffold(
       backgroundColor: canvas,
