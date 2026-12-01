@@ -38,11 +38,10 @@ class GrCircleButton extends StatelessWidget {
     return Semantics(
       button: true,
       label: semanticLabel,
+      // Navigation controls (back, bell, cart) give no haptic: a pulse on every
+      // screen change feels like noise; haptics are kept for cart actions.
       child: GestureDetector(
-        onTap: () {
-          AppHaptics.tick();
-          onTap();
-        },
+        onTap: onTap,
         child: SizedBox(
           width: 44,
           height: 44,

@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../core/haptics.dart';
 import '../../core/localization/strings.dart';
 import '../../core/router/transitions.dart';
 import '../../core/theme/app_theme.dart';
@@ -38,7 +37,6 @@ class GroceryNavBar extends ConsumerWidget {
 
     void go(GroceryTab tab) {
       if (tab == active) return;
-      AppHaptics.tick();
       // Tabs switch in place (no sideways slide) — see tabAwarePage.
       switch (tab) {
         case GroceryTab.home:

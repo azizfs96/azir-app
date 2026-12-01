@@ -334,10 +334,7 @@ class SmartListEntryCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final s = Strings.of(context);
     return GestureDetector(
-      onTap: () {
-        AppHaptics.tick();
-        onTap();
-      },
+      onTap: onTap,
       child: Container(
         height: 68,
         padding: const EdgeInsetsDirectional.only(start: 12, end: 14),
