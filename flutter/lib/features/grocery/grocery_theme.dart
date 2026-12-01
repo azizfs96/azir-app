@@ -102,7 +102,10 @@ class GrIcon extends StatelessWidget {
   final double size;
   final Color? color;
 
-  /// Directional glyphs (arrows) point "forward" in the asset's LTR frame.
+  /// Directional glyphs (arrows). The assets were exported from the Arabic
+  /// (RTL) design, so they already point the right way in RTL: "back" towards
+  /// the start edge, "see all" / CTA arrows towards the end edge. In an LTR
+  /// locale they are mirrored.
   final bool flipForRtl;
 
   @override
@@ -114,6 +117,6 @@ class GrIcon extends StatelessWidget {
       height: size,
       colorFilter: color == null ? null : ColorFilter.mode(color!, BlendMode.srcIn),
     );
-    return flipForRtl && rtl ? Transform.flip(flipX: true, child: icon) : icon;
+    return flipForRtl && !rtl ? Transform.flip(flipX: true, child: icon) : icon;
   }
 }
