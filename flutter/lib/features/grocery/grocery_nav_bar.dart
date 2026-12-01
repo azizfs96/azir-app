@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../core/haptics.dart';
 import '../../core/localization/strings.dart';
+import '../../core/router/transitions.dart';
 import '../../core/theme/app_theme.dart';
 import '../menu/cart_controller.dart';
 import 'grocery_theme.dart';
@@ -38,17 +39,18 @@ class GroceryNavBar extends ConsumerWidget {
     void go(GroceryTab tab) {
       if (tab == active) return;
       AppHaptics.tick();
+      // Tabs switch in place (no sideways slide) — see tabAwarePage.
       switch (tab) {
         case GroceryTab.home:
-          context.go('/s/$token');
+          context.go('/s/$token', extra: kTabSwitch);
         case GroceryTab.categories:
-          context.push('/s/$token/categories');
+          context.push('/s/$token/categories', extra: kTabSwitch);
         case GroceryTab.cart:
-          context.push('/s/$token/cart');
+          context.push('/s/$token/cart', extra: kTabSwitch);
         case GroceryTab.orders:
-          context.push('/orders');
+          context.push('/orders', extra: kTabSwitch);
         case GroceryTab.account:
-          context.push('/profile');
+          context.push('/profile', extra: kTabSwitch);
       }
     }
 

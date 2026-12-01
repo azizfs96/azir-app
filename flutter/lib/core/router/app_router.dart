@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:latlong2/latlong.dart' show LatLng;
 
 import '../../features/auth/data/auth_repository.dart';
+import 'transitions.dart';
 import '../../features/auth/presentation/phone_screen.dart';
 import '../../features/booking/data/booking_repository.dart';
 import '../../features/booking/presentation/booking_flow_screen.dart';
@@ -72,22 +73,27 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       // THE DEEP LINK TARGET. Both a QR scan and a Universal Link land here.
       GoRoute(
         path: '/s/:token',
-        builder: (context, state) => StorefrontScreen(
-          token: state.pathParameters['token']!,
+        pageBuilder: (context, state) => tabAwarePage(
+          state,
+          StorefrontScreen(token: state.pathParameters['token']!),
         ),
         routes: [
           GoRoute(
             path: 'cart',
-            builder: (context, state) => CartScreen(
-              token: state.pathParameters['token']!,
+            pageBuilder: (context, state) => tabAwarePage(
+              state,
+              CartScreen(token: state.pathParameters['token']!),
             ),
           ),
           GoRoute(
             path: 'categories',
-            builder: (context, state) => GroceryCategoriesScreen(
-              token: state.pathParameters['token']!,
-              initialCategory: int.tryParse(state.uri.queryParameters['category'] ?? ''),
-              featured: state.uri.queryParameters['featured'] == '1',
+            pageBuilder: (context, state) => tabAwarePage(
+              state,
+              GroceryCategoriesScreen(
+                token: state.pathParameters['token']!,
+                initialCategory: int.tryParse(state.uri.queryParameters['category'] ?? ''),
+                featured: state.uri.queryParameters['featured'] == '1',
+              ),
             ),
           ),
           // Supermarket: one category's products ("deals" = today's offers,
@@ -126,7 +132,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
 
       GoRoute(
         path: '/orders',
-        builder: (context, state) => const OrdersScreen(),
+        pageBuilder: (context, state) => tabAwarePage(state, const OrdersScreen()),
       ),
       GoRoute(
         path: '/orders/:id',
@@ -148,7 +154,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(
         path: '/profile',
-        builder: (context, state) => const ProfileScreen(),
+        pageBuilder: (context, state) => tabAwarePage(state, const ProfileScreen()),
       ),
       GoRoute(
         path: '/addresses',

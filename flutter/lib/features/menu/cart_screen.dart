@@ -15,6 +15,7 @@ import '../stores/presentation/store_avatar.dart';
 import '../../core/network/api_client.dart';
 import '../auth/data/auth_repository.dart';
 import '../../core/location/device_location.dart';
+import '../grocery/grocery_nav_bar.dart';
 import '../grocery/grocery_theme.dart';
 import 'address_repository.dart';
 import 'delivery_quote.dart';
@@ -41,7 +42,14 @@ class CartScreen extends ConsumerWidget {
     final cart = ref.watch(cartForStoreProvider(token));
     final store = ref.watch(storefrontProvider(token)).value;
     // A supermarket's cart sits on a pale green; the restaurant keeps its cream.
-    final canvas = store?.isSupermarket == true ? Gr.cartCanvas : AppColors.cream;
+    final supermarket = store?.isSupermarket == true;
+    final canvas = supermarket ? Gr.cartCanvas : AppColors.cream;
+    // The supermarket keeps its floating tab bar on the cart too, so the
+    // customer can hop back to the store or categories without "back".
+    final navBar = Padding(
+      padding: EdgeInsets.only(bottom: GroceryNavBar.bottomInset(context)),
+      child: GroceryNavBar(token: token, active: GroceryTab.cart),
+    );
 
     return Scaffold(
       backgroundColor: canvas,
@@ -58,7 +66,12 @@ class CartScreen extends ConsumerWidget {
         ],
       ),
       body: cart.isEmpty
-          ? _EmptyCart(s: s)
+          ? Column(
+              children: [
+                Expanded(child: _EmptyCart(s: s)),
+                if (supermarket) navBar,
+              ],
+            )
           : Column(
               children: [
                 Expanded(
@@ -95,7 +108,9 @@ class CartScreen extends ConsumerWidget {
                   deliveryFee: _deliveryFee(ref, token, store),
                   s: s,
                   canvas: canvas,
+                  safeBottom: !supermarket,
                 ),
+                if (supermarket) navBar,
               ],
             ),
     );
@@ -809,6 +824,7 @@ class _CheckoutBar extends ConsumerStatefulWidget {
     required this.deliveryFee,
     required this.s,
     this.canvas = AppColors.cream,
+    this.safeBottom = true,
   });
 
   final String token;
@@ -816,6 +832,9 @@ class _CheckoutBar extends ConsumerStatefulWidget {
   final double deliveryFee;
   final Strings s;
   final Color canvas;
+
+  /// False when a tab bar sits under the button and owns the bottom inset.
+  final bool safeBottom;
 
   @override
   ConsumerState<_CheckoutBar> createState() => _CheckoutBarState();
@@ -1010,6 +1029,7 @@ class _CheckoutBarState extends ConsumerState<_CheckoutBar> {
       color: widget.canvas,
       child: SafeArea(
         top: false,
+        bottom: widget.safeBottom,
         child: Padding(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
           child: Column(

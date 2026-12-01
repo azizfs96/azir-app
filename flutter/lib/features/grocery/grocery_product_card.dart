@@ -51,14 +51,15 @@ class GroceryProductCard extends ConsumerWidget {
   bool get _minimal => style == GroceryCardStyle.minimal;
 
   /// Height of a card in a grid whose cells are [cellWidth] wide:
-  /// image + gap + name + unit + gap + price row.
+  /// image (with the add control inside it) + gap + name + unit + gap + price.
   static double heightFor(double cellWidth, GroceryCardStyle style) {
     final minimal = style == GroceryCardStyle.minimal;
     final image = minimal ? 175.0 : cellWidth;
     final gap = minimal ? 8.0 : 6.0;
     final name = (minimal ? 15.0 : 13.0) * 1.25;
     final unit = (minimal ? 12.0 : 11.0) * 1.25;
-    return image + gap + name + unit + gap + 34 + 2;
+    final price = (minimal ? 16.0 : 13.0) * 1.25;
+    return image + gap + name + unit + (minimal ? 6 : 4) + price + 2;
   }
 
   @override
@@ -145,6 +146,24 @@ class GroceryProductCard extends ConsumerWidget {
                   start: 8,
                   child: _Badge(text: '-${item.discountPercent}%', color: Gr.lime, textColor: Gr.onLime),
                 ),
+              // The add control lives in the photo's bottom-end corner (as in
+              // the reference catalogue), so the price line below keeps its
+              // full width and never shrinks when the − qty + stepper appears.
+              PositionedDirectional(
+                bottom: 8,
+                end: 8,
+                child: AnimatedSwitcher(
+                  duration: AppMotion.dur(context, AppMotion.fast),
+                  child: qty == 0
+                      ? _AddButton(
+                          key: const ValueKey('add'),
+                          enabled: orderable,
+                          radius: _minimal ? 17 : 14,
+                          onTap: add,
+                        )
+                      : _Stepper(key: const ValueKey('stepper'), qty: qty, onChanged: setQty),
+                ),
+              ),
             ],
           ),
         );
@@ -174,48 +193,25 @@ class GroceryProductCard extends ConsumerWidget {
             ],
           ),
         ),
-        SizedBox(height: _minimal ? 8 : 6),
+        SizedBox(height: _minimal ? 6 : 4),
+        // Full-width price line (the add control sits in the photo tile).
         Padding(
           padding: EdgeInsetsDirectional.symmetric(horizontal: textPad),
-          child: Row(
-            children: [
-              Expanded(
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  alignment: AlignmentDirectional.centerStart,
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.baseline,
-                    textBaseline: TextBaseline.alphabetic,
-                    children: [
-                      Text(
-                        Gr.price(item.price, s.sar),
-                        style: Gr.text(_minimal ? 16 : 13, weight: 700, height: 1.25),
-                      ),
-                      if (item.compareAtPrice != null) ...[
-                        const SizedBox(width: 6),
-                        Text(
-                          item.compareAtPrice!.toStringAsFixed(2),
-                          style: Gr.text(_minimal ? 12 : 11, color: Gr.ink3, decoration: TextDecoration.lineThrough),
-                        ),
-                      ],
-                    ],
+          child: Text.rich(
+            TextSpan(
+              text: Gr.price(item.price, s.sar),
+              style: Gr.text(_minimal ? 16 : 13, weight: 700, height: 1.25),
+              children: [
+                if (item.compareAtPrice != null)
+                  TextSpan(
+                    text: '  ${item.compareAtPrice!.toStringAsFixed(2)}',
+                    style: Gr.text(_minimal ? 12 : 11, color: Gr.ink3, decoration: TextDecoration.lineThrough),
                   ),
-                ),
-              ),
-              const SizedBox(width: 6),
-              AnimatedSwitcher(
-                duration: AppMotion.dur(context, AppMotion.fast),
-                child: qty == 0
-                    ? _AddButton(
-                        key: const ValueKey('add'),
-                        enabled: orderable,
-                        radius: _minimal ? 17 : 14,
-                        onTap: add,
-                      )
-                    : _Stepper(key: const ValueKey('stepper'), qty: qty, onChanged: setQty),
-              ),
-            ],
+              ],
+            ),
+            maxLines: 1,
+            softWrap: false,
+            overflow: TextOverflow.ellipsis,
           ),
         ),
       ],
@@ -295,7 +291,7 @@ class _Stepper extends StatelessWidget {
     Widget btn(IconData icon, VoidCallback onTap) => InkWell(
           onTap: onTap,
           borderRadius: BorderRadius.circular(Gr.pill),
-          child: SizedBox(width: 30, height: 34, child: Icon(icon, size: 16, color: Gr.onPrimary)),
+          child: SizedBox(width: 28, height: 34, child: Icon(icon, size: 16, color: Gr.onPrimary)),
         );
 
     return Material(
