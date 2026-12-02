@@ -133,15 +133,17 @@ void main() {
           ],
           total: 81,
           page: page,
-          hasMore: true,
+          // Two pages: the grid asks for the second one by itself.
+          hasMore: page < 2,
         );
       },
     );
     await tester.pumpAndSettle();
 
-    expect(calls.single.group, 'beverages');
+    expect(calls.first.group, 'beverages');
+    expect(calls.where((q) => q.group == 'beverages').length, 2, reason: 'the second page was fetched automatically');
     expect(find.text('مشروبات'), findsOneWidget, reason: 'title');
-    expect(find.text('عصير تفاح'), findsOneWidget);
+    expect(find.text('عصير تفاح'), findsNWidgets(2), reason: 'both pages are on screen');
     expect(find.text('81 منتج'), findsOneWidget);
     // More pages exist: the grid keeps loading as it scrolls (no "show more" tap).
     expect(find.textContaining('عرض المزيد'), findsNothing);
