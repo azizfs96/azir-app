@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Domain\Concerns\BelongsToTenant;
+use App\Domain\SmartList\ShoppingListMatcher;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -50,7 +51,27 @@ class MenuItem extends Model
             if ($item->isDirty('is_featured')) {
                 $item->featured_at = $item->is_featured ? now() : null;
             }
+            // Keep the smart-list search tokens in step with the name / brand / size.
+            if ($item->search_text === null || $item->isDirty(['name_ar', 'name_en', 'unit', 'catalog_product_id'])) {
+                $item->search_text = $item->buildSearchText();
+            }
         });
+    }
+
+    /**
+     * The normalised words of the name, brand, unit and barcode, as the smart
+     * shopping list searches them (see ShoppingListMatcher::searchText).
+     */
+    public function buildSearchText(): string
+    {
+        $product = null;
+        if ($this->catalog_product_id !== null) {
+            $product = $this->relationLoaded('catalogProduct') && ! $this->isDirty('catalog_product_id')
+                ? $this->catalogProduct
+                : CatalogProduct::query()->select(['id', 'brand', 'barcode'])->find($this->catalog_product_id);
+        }
+
+        return ShoppingListMatcher::searchText($this->name_ar, $this->name_en, $product?->brand, $this->unit, $product?->barcode);
     }
 
     public function store(): BelongsTo

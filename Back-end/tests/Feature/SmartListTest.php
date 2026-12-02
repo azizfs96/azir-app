@@ -15,6 +15,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Request as ClientRequest;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
 
@@ -496,6 +497,35 @@ class SmartListTest extends TestCase
             $this->postJson($this->url(), ['text' => "موز $i"])->assertOk();
         }
         $this->postJson($this->url(), ['text' => 'موز 7'])->assertStatus(429)->assertJsonPath('error_code', 'TOO_MANY_REQUESTS');
+    }
+
+    /**
+     * Products are found through `search_text`, which the model fills on save.
+     * Rows written around Eloquent (bulk imports) are invisible to the list
+     * until `menu:search-index` indexes them — and a renamed product is
+     * re-indexed on its own.
+     */
+    public function test_products_are_found_through_their_search_text(): void
+    {
+        $this->fakeAi([$this->ai('زبادي', null, null, 1, 'piece', ['yogurt'])]);
+        $this->assertSame('unmatched', $this->postJson($this->url(), ['text' => 'زبادي'])->assertOk()->json('items.0.status'));
+
+        DB::table('menu_items')->insert([
+            'store_id' => $this->store->id, 'merchant_id' => $this->store->merchant_id, 'name_ar' => 'زبادي نادك',
+            'price' => 3, 'is_active' => 1, 'is_available' => 1, 'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $this->assertSame('unmatched', $this->postJson($this->url(), ['text' => 'زبادي'])->assertOk()->json('items.0.status'));
+
+        $this->artisan('menu:search-index')->assertSuccessful();
+        $this->assertSame(' زبادي نادك ', MenuItem::withoutGlobalScopes()->where('name_ar', 'زبادي نادك')->value('search_text'));
+        $this->assertSame('matched', $this->postJson($this->url(), ['text' => 'زبادي'])->assertOk()->json('items.0.status'));
+
+        // Renaming re-indexes through the model.
+        app(TenantContext::class)->setTenant(Merchant::query()->find($this->store->merchant_id));
+        $this->p['banana']->update(['name_ar' => 'لبن رائب']);
+        app(TenantContext::class)->setTenant(null);
+        // (normalised: ئ → ي)
+        $this->assertSame(' لبن رايب banana 1 كجم ', $this->p['banana']->fresh()->search_text);
     }
 
     public function test_matches_and_alternatives_are_capped_and_deduplicated(): void

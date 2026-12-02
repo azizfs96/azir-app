@@ -10,7 +10,10 @@ use App\Models\Store;
  * Finds, for each requested item, the store's own products that answer it.
  *
  * Everything is scored against menu_items (the rows the storefront already
- * sells), so prices, stock and availability are the live ones. Priority:
+ * sells), so prices, stock and availability are the live ones. Candidates
+ * come from `menu_items.search_text` (the normalised words of each product,
+ * kept by the model), so a 20k-product supermarket never has to be loaded
+ * into memory. Priority:
  *
  *   1. name + brand + size all agree            → match, high confidence
  *   2. name + brand, or name + size, or name     → match, medium confidence
@@ -62,87 +65,90 @@ final class ShoppingListMatcher
     private const CUT_EN = '/\s(?:in|with|of|for|and)\s/u';
 
     /**
+     * At most this many products are scored for one requested item. The
+     * candidates come from the store in menu order, so a generic word in a
+     * huge catalogue still answers from its first few hundred hits.
+     */
+    public const MAX_CANDIDATES = 600;
+
+    /**
      * @param  RequestedItem[]  $requests
      * @return array<int, array<string, mixed>>
      */
     public function match(Store $store, array $requests): array
     {
-        $index = $this->index($store);
         $out = [];
         foreach (array_values($requests) as $i => $request) {
-            $out[] = $this->matchOne($i, $request, $index);
+            $out[] = $this->matchOne($i, $request, $store);
         }
 
         return $out;
     }
 
-    /** One pass over the store's products, tokenised once for all requests. */
-    private function index(Store $store): array
+    /**
+     * The words a product can be found by — its name (both scripts), brand,
+     * unit and barcode, normalised and space-delimited so a LIKE on
+     * `menu_items.search_text` is the inverted index. Stored on the row by
+     * the model (see MenuItem::buildSearchText) and rebuilt by `menu:search-index`.
+     */
+    public static function searchText(string $nameAr, ?string $nameEn, ?string $brand, ?string $unit, ?string $barcode): string
     {
-        $items = MenuItem::query()
-            ->where('store_id', $store->id)
-            ->where('is_active', true)
-            ->with('catalogProduct:id,brand,barcode')
-            ->orderBy('sort_order')->orderBy('id')
-            ->get();
-
-        $entries = [];
-        $lookup = [];
-        foreach ($items as $n => $item) {
-            $brandTokens = ArabicText::tokens((string) $item->catalogProduct?->brand);
-            $ar = $this->nameTokens($item->name_ar, $brandTokens);
-            $en = $this->nameTokens((string) $item->name_en, $brandTokens);
-            $arHead = $this->nameTokens($this->cut($item->name_ar, self::CUT_AR), $brandTokens);
-            $enHead = $this->nameTokens($this->cut((string) $item->name_en, self::CUT_EN), $brandTokens);
-            $all = array_values(array_unique([
-                ...ArabicText::tokens($item->name_ar), ...ArabicText::tokens((string) $item->name_en),
-                ...$brandTokens, ...ArabicText::tokens((string) $item->unit),
-            ]));
-            // Inverted index on each word's first and last three letters, so a
-            // request only scores the products that could possibly match it.
-            foreach ($all as $t) {
-                foreach (self::keysOf($t) as $k) {
-                    $lookup[$k][$n] = true;
-                }
-            }
-            if ($item->catalogProduct?->barcode) {
-                $lookup['#'.$item->catalogProduct->barcode][$n] = true;
-            }
-            $nameNorm = ArabicText::normalize($item->name_ar.' '.$item->name_en);
-            $entries[] = [
-                'item' => $item,
-                'tokens' => $all,
-                'set' => array_fill_keys($all, true),
-                // The words that say what the product IS (numbers and units removed),
-                // per script — an Arabic request is judged against the Arabic name,
-                // an English one against the English name. The brand counts: a
-                // shopper asking for "اندومي" or "نسكافيه" names the product by its brand.
-                'nameAr' => array_values(array_unique([...$brandTokens, ...$ar])),
-                'nameEn' => array_values(array_unique([...$brandTokens, ...$en])),
-                // Arabic names lead with the noun (حليب المراعي), English ones end
-                // with it (Almarai Milk), both before any "with/في" clause. Position
-                // 0 is the noun itself (or the brand); position 1 the word after it —
-                // "شعيرية أرز" has أرز there and is rice NOODLES.
-                'headAr' => $ar === [] ? [] : [
-                    array_values(array_unique([...$brandTokens, ...array_slice($arHead, 0, 1)])),
-                    array_slice($arHead, 1, 1),
-                ],
-                'headEn' => $en === [] ? [] : [
-                    array_values(array_unique([...$brandTokens, ...array_slice($enHead, -1)])),
-                    array_slice(array_slice($enHead, 0, -1), -1),
-                ],
-                'brand' => $brandTokens,
-                'nameNorm' => $nameNorm,
-                'size' => self::parseSize((string) $item->unit) ?? self::parseSize($item->name_ar) ?? self::parseSize((string) $item->name_en),
-                'variant' => self::parseVariant($nameNorm),
-                'pet' => (bool) preg_match(self::PET, $nameNorm),
-                'barcode' => $item->catalogProduct?->barcode,
-                // Can go in the cart right now: merchant switch AND stock.
-                'orderable' => $item->isOrderable() && $item->inStock(),
-            ];
+        $all = array_values(array_unique([
+            ...ArabicText::tokens($nameAr), ...ArabicText::tokens((string) $nameEn),
+            ...ArabicText::tokens((string) $brand), ...ArabicText::tokens((string) $unit),
+        ]));
+        if ($barcode !== null && $barcode !== '') {
+            $all[] = '#'.$barcode;
         }
 
-        return ['entries' => $entries, 'lookup' => $lookup];
+        return $all === [] ? '' : ' '.implode(' ', $all).' ';
+    }
+
+    /** Everything the scorer needs to know about one product, tokenised once. */
+    private function entry(MenuItem $item): array
+    {
+        $brandTokens = ArabicText::tokens((string) $item->catalogProduct?->brand);
+        $ar = $this->nameTokens($item->name_ar, $brandTokens);
+        $en = $this->nameTokens((string) $item->name_en, $brandTokens);
+        $arHead = $this->nameTokens($this->cut($item->name_ar, self::CUT_AR), $brandTokens);
+        $enHead = $this->nameTokens($this->cut((string) $item->name_en, self::CUT_EN), $brandTokens);
+        $all = array_values(array_unique([
+            ...ArabicText::tokens($item->name_ar), ...ArabicText::tokens((string) $item->name_en),
+            ...$brandTokens, ...ArabicText::tokens((string) $item->unit),
+        ]));
+        $nameNorm = ArabicText::normalize($item->name_ar.' '.$item->name_en);
+
+        return [
+            'item' => $item,
+            'tokens' => $all,
+            'set' => array_fill_keys($all, true),
+            // The words that say what the product IS (numbers and units removed),
+            // per script — an Arabic request is judged against the Arabic name,
+            // an English one against the English name. The brand counts: a
+            // shopper asking for "اندومي" or "نسكافيه" names the product by its brand.
+            'nameAr' => array_values(array_unique([...$brandTokens, ...$ar])),
+            'nameEn' => array_values(array_unique([...$brandTokens, ...$en])),
+            // Arabic names lead with the noun (حليب المراعي), English ones end
+            // with it (Almarai Milk), both before any "with/في" clause. Position
+            // 0 is the noun itself (or the brand); position 1 the word after it —
+            // "شعيرية أرز" has أرز there and is rice NOODLES.
+            'headAr' => $ar === [] ? [] : [
+                array_values(array_unique([...$brandTokens, ...array_slice($arHead, 0, 1)])),
+                array_slice($arHead, 1, 1),
+            ],
+            'headEn' => $en === [] ? [] : [
+                array_values(array_unique([...$brandTokens, ...array_slice($enHead, -1)])),
+                array_slice(array_slice($enHead, 0, -1), -1),
+            ],
+            'brand' => $brandTokens,
+            'nameNorm' => $nameNorm,
+            'size' => self::parseSize((string) $item->unit) ?? self::parseSize($item->name_ar) ?? self::parseSize((string) $item->name_en),
+            'variant' => self::parseVariant($nameNorm),
+            'pet' => (bool) preg_match(self::PET, $nameNorm),
+            'barcode' => $item->catalogProduct?->barcode,
+            // Can go in the cart right now: merchant switch AND stock.
+            'orderable' => $item->isOrderable() && $item->inStock(),
+        ];
     }
 
     /** The part of a name before "with / في / بنكهة …". */
@@ -155,28 +161,33 @@ final class ShoppingListMatcher
     }
 
     /**
-     * Lookup keys for a word: the word itself, and its first and last three
-     * letters (a typo or plural ending leaves at least one of them intact).
+     * LIKE patterns for a word against `search_text`: the word itself, and
+     * its first and last three letters (a typo or plural ending leaves at
+     * least one of them intact).
      *
      * @return string[]
      */
-    private static function keysOf(string $token): array
+    private static function patternsOf(string $token): array
     {
-        $keys = [$token];
+        $t = addcslashes($token, '%_\\');
+        $patterns = ['% '.$t.' %'];
         if (mb_strlen($token) >= 4) {
-            $keys[] = '^'.mb_substr($token, 0, 3);
-            $keys[] = '$'.mb_substr($token, -3);
+            $patterns[] = '% '.addcslashes(mb_substr($token, 0, 3), '%_\\').'%';
+            $patterns[] = '%'.addcslashes(mb_substr($token, -3), '%_\\').' %';
         }
 
-        return $keys;
+        return $patterns;
     }
 
-    /** The entries worth scoring for these request words (plus their synonyms). */
-    private function candidates(array $index, array $words, ?string $barcode): array
+    /**
+     * The products worth scoring for these request words (plus their
+     * synonyms): one query over the store's search text, in menu order.
+     */
+    private function candidates(Store $store, array $words, ?string $barcode): array
     {
-        $hit = [];
-        if ($barcode !== null && isset($index['lookup']['#'.$barcode])) {
-            $hit += $index['lookup']['#'.$barcode];
+        $patterns = [];
+        if ($barcode !== null && $barcode !== '') {
+            $patterns[] = '% #'.addcslashes($barcode, '%_\\').' %';
         }
         $expanded = $words;
         foreach ($words as $w) {
@@ -186,19 +197,31 @@ final class ShoppingListMatcher
             // A doubled letter typo (حلييب) still finds the real word's keys.
             $expanded[] = preg_replace('/(\p{L})\1+/u', '$1', $w) ?? $w;
         }
-        foreach (array_unique($expanded) as $w) {
-            foreach (self::keysOf($w) as $k) {
-                if (isset($index['lookup'][$k])) {
-                    $hit += $index['lookup'][$k];
-                }
-            }
+        foreach (array_unique(array_filter($expanded, fn ($w) => $w !== '')) as $w) {
+            array_push($patterns, ...self::patternsOf($w));
         }
-        ksort($hit);
+        if ($patterns === []) {
+            return [];
+        }
+        $patterns = array_values(array_unique($patterns));
 
-        return array_map(fn ($n) => $index['entries'][$n], array_keys($hit));
+        $items = MenuItem::query()
+            ->where('store_id', $store->id)
+            ->where('is_active', true)
+            ->where(function ($q) use ($patterns) {
+                foreach ($patterns as $p) {
+                    $q->orWhere('search_text', 'like', $p);
+                }
+            })
+            ->with('catalogProduct:id,brand,barcode')
+            ->orderBy('sort_order')->orderBy('id')
+            ->limit(self::MAX_CANDIDATES)
+            ->get();
+
+        return array_map(fn (MenuItem $item) => $this->entry($item), $items->all());
     }
 
-    private function matchOne(int $position, RequestedItem $request, array $index): array
+    private function matchOne(int $position, RequestedItem $request, Store $store): array
     {
         $brandTokens = $request->brand !== null ? ArabicText::tokens($request->brand) : [];
         $nameTokens = $this->nameTokens($request->name, $brandTokens);
@@ -211,7 +234,7 @@ final class ShoppingListMatcher
         $words = array_values(array_unique([...$nameTokens, ...array_merge([], ...$keywordPhrases), ...$brandTokens]));
 
         $scored = [];
-        foreach ($this->candidates($index, $words, $request->name) as $entry) {
+        foreach ($this->candidates($store, $words, $request->name) as $entry) {
             if ($entry['pet'] && ! $wantsPet) {
                 continue;
             }
@@ -273,7 +296,9 @@ final class ShoppingListMatcher
             ['entry' => $entry, 'recall' => $recall, 'stats' => $stats, 'brandOk' => $brandOk, 'sizeOk' => $sizeOk, 'attr' => $attr] = $row;
 
             // "أرز" leads "أرز بسمتي" (the product IS rice) well ahead of "شعيرية أرز" (made of rice).
-            $headBonus = match ($stats['headPos'] ?? null) { 0 => 0.12, 1 => 0.04, default => 0.0 };
+            $headBonus = match ($stats['headPos'] ?? null) {
+                0 => 0.12, 1 => 0.04, default => 0.0
+            };
             $score = round(
                 $recall * 0.5 + $stats['coverage'] * 0.15 + $headBonus + ($stats['exact'] ?? 0) * 0.05
                 + ($brandOk === true ? 0.15 : 0) + ($sizeOk === true ? 0.1 : 0) + $attr,
