@@ -49,9 +49,10 @@ class _GroceryStorefrontState extends ConsumerState<GroceryStorefront> {
   final _scroll = ScrollController();
   final Map<int, GlobalKey> _sectionKeys = {};
 
-  // The search pill scrolls in its natural place; once it would leave the
-  // screen a docked copy (search + category chips) pins under the status bar.
-  final _toolsSlot = GlobalKey();
+  // The search pill scrolls in its natural place. Once the "shop by
+  // department" tiles have scrolled completely past the top, a docked copy
+  // (search + department chips) pins under the status bar and stays there.
+  final _tilesSlot = GlobalKey();
   bool _slotMeasured = false;
 
   Storefront get store => widget.store;
@@ -82,12 +83,14 @@ class _GroceryStorefrontState extends ConsumerState<GroceryStorefront> {
   double _dockedHeight(BuildContext context) =>
       MediaQuery.paddingOf(context).top + 4 + GrSearchPill.height + 10 + 34 + 10;
 
-  double? _toolsScreenY() {
-    final box = _toolsSlot.currentContext?.findRenderObject();
+  /// Where the bottom edge of the department tiles sits on screen (null until
+  /// laid out). The docked tools appear once it has passed the status bar.
+  double? _tilesBottomY() {
+    final box = _tilesSlot.currentContext?.findRenderObject();
     if (box is! RenderBox || !box.attached || !box.hasSize) return null;
     final viewport = RenderAbstractViewport.maybeOf(box);
     if (viewport == null || !_scroll.hasClients) return null;
-    return viewport.getOffsetToReveal(box, 0).offset - _scroll.offset;
+    return viewport.getOffsetToReveal(box, 0).offset - _scroll.offset + box.size.height;
   }
 
   Widget _stickyTools(BuildContext context, List<MenuCategory> categories, List<MenuGroup> groups) {
@@ -95,7 +98,7 @@ class _GroceryStorefrontState extends ConsumerState<GroceryStorefront> {
     return AnimatedBuilder(
       animation: _scroll,
       builder: (context, _) {
-        final y = _toolsScreenY();
+        final y = _tilesBottomY();
         if (y == null) {
           if (!_slotMeasured) {
             _slotMeasured = true;
@@ -105,7 +108,9 @@ class _GroceryStorefrontState extends ConsumerState<GroceryStorefront> {
           }
           return const SizedBox.shrink();
         }
-        if (y > statusTop + 4) return const SizedBox.shrink();
+        // Only once the tiles are fully above the status bar; a margin keeps
+        // it from flickering around the threshold.
+        if (y > statusTop + 8) return const SizedBox.shrink();
         return Positioned(
           top: 0,
           left: 0,
@@ -219,13 +224,10 @@ class _GroceryStorefrontState extends ConsumerState<GroceryStorefront> {
                     _TopBar(store: store, s: s, token: widget.token, cartCount: cart.count),
                     // (The design's greeting block was dropped at the owner's request.)
                     const SizedBox(height: 14),
-                    KeyedSubtree(
-                      key: _toolsSlot,
-                      child: GrSearchPill(
-                        hint: s.grocerySearchPlaceholder,
-                        onTap: () => context.push('/s/${widget.token}/search'),
-                        onFilter: () => context.push('/s/${widget.token}/categories'),
-                      ),
+                    GrSearchPill(
+                      hint: s.grocerySearchPlaceholder,
+                      onTap: () => context.push('/s/${widget.token}/search'),
+                      onFilter: () => context.push('/s/${widget.token}/categories'),
                     ),
                     // The smart shopping list: type the whole list once.
                     const SizedBox(height: 12),
@@ -256,9 +258,12 @@ class _GroceryStorefrontState extends ConsumerState<GroceryStorefront> {
                   ),
                   gap,
                   SliverToBoxAdapter(
-                    child: groups.isNotEmpty
-                        ? _GroupTiles(groups: groups, onTap: _openGroup)
-                        : _CategoryTiles(categories: categories, onTap: _openCategory),
+                    child: KeyedSubtree(
+                      key: _tilesSlot,
+                      child: groups.isNotEmpty
+                          ? _GroupTiles(groups: groups, onTap: _openGroup)
+                          : _CategoryTiles(categories: categories, onTap: _openCategory),
+                    ),
                   ),
                 ],
                 if (deals.isNotEmpty) ...[
