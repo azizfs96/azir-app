@@ -1,4 +1,5 @@
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart' show kReleaseMode;
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// Environment configuration.
@@ -19,11 +20,19 @@ import 'package:shared_preferences/shared_preferences.dart';
 class Env {
   const Env._();
 
-  static const apiBase = String.fromEnvironment(
+  static const _compiledBase = String.fromEnvironment(
     'WASLA_API_BASE',
     // Android emulators reach the host machine on 10.0.2.2, not localhost.
     defaultValue: 'http://127.0.0.1:8000/api/v1',
   );
+
+  /// The production API. A RELEASE build that forgot `--dart-define` must
+  /// never ship pointing at the developer's machine (it happened once: a
+  /// TestFlight build answered "connection refused" on every screen), so the
+  /// localhost default is only honoured in debug/profile builds.
+  static const productionBase = 'https://api.azir.sa/api/v1';
+
+  static const apiBase = kReleaseMode && _compiledBase == 'http://127.0.0.1:8000/api/v1' ? productionBase : _compiledBase;
 
   /// Where test builds look up the live API address (empty = disabled).
   static const discoveryUrl = String.fromEnvironment('WASLA_DISCOVERY_URL', defaultValue: '');
