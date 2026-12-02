@@ -87,30 +87,34 @@ void main() {
     expect(find.text('بقلاوة'), findsNWidgets(2));
   });
 
-  testWidgets('default is the compact grid; grid cards show calories', (tester) async {
+  testWidgets('default: best-sellers is a grid, categories are list rows', (tester) async {
     await pump(tester);
 
-    // Default (Jahez-style): best-sellers AND every category are 2-column grids.
-    expect(find.byType(GridView).evaluate().length, greaterThan(1));
-    // A dish with calories shows them (flame + label) on its grid card.
-    expect(find.text('300 سعرة'), findsWidgets);
+    // Only the featured dish is on a grid card (the best-sellers grid); the
+    // categories default to list rows — the design system's default view.
+    expect(find.byType(DishCard), findsOneWidget);
+    // Grid cards show just name + price; calories live on the list row, and the
+    // dish with calories is listed once in its category.
+    expect(find.text('300 سعرة'), findsOneWidget);
+    // The "menu items" head carries the view toggle (currently: switch to grid).
+    expect(find.text('أصناف القائمة'), findsOneWidget);
+    expect(find.byIcon(Icons.grid_view_rounded), findsOneWidget);
   });
 
-  testWidgets('the toggle switches categories to large cards', (tester) async {
+  testWidgets('the toggle switches categories to the grid', (tester) async {
     await pump(tester);
+    expect(find.byType(DishCard), findsOneWidget);
 
-    // Default: multiple grids (best-sellers + categories).
-    expect(find.byType(GridView).evaluate().length, greaterThan(1));
-
-    await tester.ensureVisible(find.byIcon(Icons.crop_16_9_rounded));
+    await tester.ensureVisible(find.byIcon(Icons.grid_view_rounded));
     await tester.pumpAndSettle();
-    await tester.tap(find.byIcon(Icons.crop_16_9_rounded));
+    await tester.tap(find.byIcon(Icons.grid_view_rounded));
     await tester.pumpAndSettle();
 
-    // Best-sellers stays a grid; categories become large single cards, so only
-    // the best-sellers GridView remains. Calories are still shown.
-    expect(find.byType(GridView), findsOneWidget);
-    expect(find.text('300 سعرة'), findsWidgets);
+    // Every category dish (3) joins the featured one on grid cards; grid cards
+    // carry no calories, and the toggle now offers the list view back.
+    expect(find.byType(DishCard), findsNWidgets(4));
+    expect(find.text('300 سعرة'), findsNothing);
+    expect(find.byIcon(Icons.view_agenda_outlined), findsOneWidget);
   });
 
   testWidgets('shows the empty state when there is no menu', (tester) async {

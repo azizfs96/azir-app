@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../core/haptics.dart';
 import '../../core/localization/strings.dart';
 import '../menu/cart_controller.dart';
+import '../stores/data/product_feed.dart';
 import '../stores/data/store_repository.dart';
 import '../stores/domain/menu.dart';
 import 'grocery_nav_bar.dart';
@@ -14,19 +15,28 @@ import 'grocery_widgets.dart';
 
 /// /s/:token/category/:id — Figma "Supermarket – Category": back and search
 /// circles around a centred title, a sort pill with the product count, a row
-/// of chips to switch category ("all" first), a 3-column grid of compact
-/// cards fifteen at a time with a "show more" pill, and the cart bar.
+/// of chips to narrow down ("all" first, then the department's sub-categories),
+/// a 3-column grid of compact cards paged from the server with a "show more"
+/// pill, and the cart bar.
+///
+/// Opened on a department (`group`), one sub-category (`categoryId`), the
+/// deals or the best sellers. Products always come from the store's paged
+/// endpoint; the storefront payload only knows the categories.
 class GroceryCategoryScreen extends ConsumerStatefulWidget {
   const GroceryCategoryScreen({
     super.key,
     required this.token,
     this.categoryId,
+    this.group,
     this.featured = false,
     this.deals = false,
   });
 
   final String token;
   final int? categoryId;
+
+  /// One of the design's departments (its key), e.g. `beverages`.
+  final String? group;
 
   /// Open on the merchant's featured picks ("best sellers").
   final bool featured;
@@ -38,57 +48,22 @@ class GroceryCategoryScreen extends ConsumerStatefulWidget {
   ConsumerState<GroceryCategoryScreen> createState() => _GroceryCategoryScreenState();
 }
 
-enum _Sort { bestSelling, priceLow, priceHigh, discount }
-
 class _GroceryCategoryScreenState extends ConsumerState<GroceryCategoryScreen> {
-  static const _pageSize = 15;
+  /// Which chip is active: a category id, or null for the whole department /
+  /// deals / best sellers the screen was opened on.
+  late int? _category = widget.categoryId;
+  ProductSort _sort = ProductSort.bestSelling;
 
-  /// null = all products; -1 = today's offers; -2 = best sellers; otherwise a
-  /// category id.
-  static const _offers = -1;
-  static const _bestSellers = -2;
-  late int? _selected = widget.deals
-      ? _offers
-      : widget.featured
-          ? _bestSellers
-          : widget.categoryId;
-  _Sort _sort = _Sort.bestSelling;
-  int _shown = _pageSize;
-
-  void _select(int? id) => setState(() {
-        _selected = id;
-        _shown = _pageSize;
-      });
-
-  List<MenuItem> _sorted(List<MenuItem> items) {
-    final list = [...items];
-    switch (_sort) {
-      case _Sort.bestSelling:
-        list.sort((a, b) {
-          if (a.isFeatured != b.isFeatured) return a.isFeatured ? -1 : 1;
-          if (a.isOrderable != b.isOrderable) return a.isOrderable ? -1 : 1;
-          return 0;
-        });
-      case _Sort.priceLow:
-        list.sort((a, b) => a.price.compareTo(b.price));
-      case _Sort.priceHigh:
-        list.sort((a, b) => b.price.compareTo(a.price));
-      case _Sort.discount:
-        list.sort((a, b) => (b.discountPercent ?? 0).compareTo(a.discountPercent ?? 0));
-    }
-    return list;
-  }
-
-  String _sortLabel(Strings s, _Sort sort) => switch (sort) {
-        _Sort.bestSelling => s.grocerySortBestSelling,
-        _Sort.priceLow => s.grocerySortPriceLow,
-        _Sort.priceHigh => s.grocerySortPriceHigh,
-        _Sort.discount => s.grocerySortDiscount,
+  String _sortLabel(Strings s, ProductSort sort) => switch (sort) {
+        ProductSort.bestSelling => s.grocerySortBestSelling,
+        ProductSort.priceAsc => s.grocerySortPriceLow,
+        ProductSort.priceDesc => s.grocerySortPriceHigh,
+        ProductSort.discount => s.grocerySortDiscount,
       };
 
   Future<void> _pickSort(Strings s) async {
     AppHaptics.tick();
-    final picked = await showModalBottomSheet<_Sort>(
+    final picked = await showModalBottomSheet<ProductSort>(
       context: context,
       backgroundColor: Gr.surface,
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
@@ -101,7 +76,7 @@ class _GroceryCategoryScreenState extends ConsumerState<GroceryCategoryScreen> {
             children: [
               Text(s.grocerySortBy, style: Gr.text(18, weight: 800)),
               const SizedBox(height: 8),
-              for (final opt in _Sort.values)
+              for (final opt in ProductSort.values)
                 ListTile(
                   contentPadding: EdgeInsets.zero,
                   title: Text(_sortLabel(s, opt), style: Gr.text(14, weight: opt == _sort ? 700 : 500)),
@@ -116,33 +91,46 @@ class _GroceryCategoryScreenState extends ConsumerState<GroceryCategoryScreen> {
     if (picked != null && mounted) setState(() => _sort = picked);
   }
 
+  /// The department this screen lives in: given, or the opened category's.
+  String? _groupKey(Menu menu) =>
+      widget.group ?? menu.categories.where((c) => c.id == widget.categoryId).firstOrNull?.groupKey;
+
+  ProductQuery _query(Menu menu) {
+    final sort = _sort == ProductSort.bestSelling && (widget.deals || widget.featured) ? null : _sort;
+    if (_category != null) return ProductQuery(token: widget.token, categoryId: _category, sort: sort);
+    if (widget.deals) return ProductQuery(token: widget.token, deals: true, sort: sort);
+    if (widget.featured) return ProductQuery(token: widget.token, featured: true, sort: sort);
+    final group = _groupKey(menu);
+    return ProductQuery(token: widget.token, group: group, sort: sort);
+  }
+
   @override
   Widget build(BuildContext context) {
     final s = Strings.of(context);
     final store = ref.watch(storefrontProvider(widget.token)).value;
     final menu = store?.menu ?? const Menu(categories: [], uncategorised: []);
-    final categories = menu.categories.where((c) => c.items.isNotEmpty).toList();
-    final featured = menu.featured.where((i) => i.isAvailable).toList();
-    final deals = menu.deals.where((i) => i.isAvailable).toList();
-    final glyphOf = glyphByItem(menu);
+    final glyphOf = glyphByCategory(menu);
     final cart = ref.watch(cartForStoreProvider(widget.token));
 
-    final MenuCategory? current = _selected == null || _selected == _offers || _selected == _bestSellers
-        ? null
-        : categories.where((c) => c.id == _selected).firstOrNull;
-    final title = switch (_selected) {
-      _offers => s.groceryTodayOffers,
-      _bestSellers => s.groceryBestSellers,
-      _ => current?.name ?? s.groceryAllProducts,
-    };
-    final all = switch (_selected) {
-      _offers => deals,
-      _bestSellers => featured,
-      _ => current?.items ?? menu.allItems,
-    };
-    final items = _sorted(all);
-    final visible = items.take(_shown).toList();
-    final remaining = items.length - visible.length;
+    final groupKey = _groupKey(menu);
+    final group = menu.groups.where((g) => g.key == groupKey).firstOrNull;
+    // The chips: the department's sub-categories (or every category when the
+    // store has no departments and nothing narrower was asked for).
+    final chips = groupKey != null
+        ? menu.categories.where((c) => c.groupKey == groupKey && c.count > 0).toList()
+        : (widget.deals || widget.featured ? const <MenuCategory>[] : menu.categories.where((c) => c.count > 0).toList());
+    final current = menu.categories.where((c) => c.id == _category).firstOrNull;
+
+    final title = widget.deals && _category == null
+        ? s.groceryTodayOffers
+        : widget.featured && _category == null
+            ? s.groceryBestSellers
+            : current?.name ?? group?.name ?? s.groceryAllProducts;
+
+    final query = _query(menu);
+    final feed = ref.watch(productFeedProvider(query));
+    final items = feed.value?.items ?? const <MenuItem>[];
+    final total = feed.value?.total ?? (current?.count ?? group?.itemCount ?? 0);
 
     final width = MediaQuery.sizeOf(context).width;
     final cellW = (width - Gr.pageX * 2 - 10 * 2) / 3;
@@ -203,41 +191,31 @@ class _GroceryCategoryScreenState extends ConsumerState<GroceryCategoryScreen> {
                         ),
                       ),
                       const Spacer(),
-                      Text(s.groceryProductsCount(items.length), style: Gr.text(13, color: Gr.ink3)),
+                      Text(s.groceryProductsCountShort(total), style: Gr.text(13, color: Gr.ink3)),
                     ],
                   ),
                 ]),
               ),
-              const SliverToBoxAdapter(child: SizedBox(height: 16)),
-              // Category chips: "all" first, then every category.
-              SliverToBoxAdapter(
-                child: SizedBox(
-                  height: 34,
-                  child: ListView(
-                    scrollDirection: Axis.horizontal,
-                    padding: const EdgeInsets.symmetric(horizontal: Gr.pageX),
-                    children: [
-                      GrChip(label: s.groceryAllChip, selected: _selected == null, onTap: () => _select(null)),
-                      if (deals.isNotEmpty) ...[
-                        const SizedBox(width: 8),
-                        GrChip(label: s.groceryTodayOffers, selected: _selected == _offers, onTap: () => _select(_offers)),
+              if (chips.isNotEmpty) ...[
+                const SliverToBoxAdapter(child: SizedBox(height: 16)),
+                // Chips: "all" (the whole department) first, then its sub-categories.
+                SliverToBoxAdapter(
+                  child: SizedBox(
+                    height: 34,
+                    child: ListView(
+                      scrollDirection: Axis.horizontal,
+                      padding: const EdgeInsets.symmetric(horizontal: Gr.pageX),
+                      children: [
+                        GrChip(label: s.groceryAllChip, selected: _category == null, onTap: () => setState(() => _category = null)),
+                        for (final c in chips) ...[
+                          const SizedBox(width: 8),
+                          GrChip(label: c.name, selected: _category == c.id, onTap: () => setState(() => _category = c.id)),
+                        ],
                       ],
-                      if (featured.isNotEmpty) ...[
-                        const SizedBox(width: 8),
-                        GrChip(
-                          label: s.groceryBestSellers,
-                          selected: _selected == _bestSellers,
-                          onTap: () => _select(_bestSellers),
-                        ),
-                      ],
-                      for (final c in categories) ...[
-                        const SizedBox(width: 8),
-                        GrChip(label: c.name, selected: _selected == c.id, onTap: () => _select(c.id)),
-                      ],
-                    ],
+                    ),
                   ),
                 ),
-              ),
+              ],
               const SliverToBoxAdapter(child: SizedBox(height: 16)),
               SliverPadding(
                 padding: const EdgeInsets.symmetric(horizontal: Gr.pageX),
@@ -251,42 +229,62 @@ class _GroceryCategoryScreenState extends ConsumerState<GroceryCategoryScreen> {
                   delegate: SliverChildBuilderDelegate(
                     (_, i) => GroceryProductCard(
                       token: widget.token,
-                      item: visible[i],
+                      item: items[i],
                       s: s,
                       style: GroceryCardStyle.compact,
-                      fallbackGlyph: glyphOf[visible[i].id] ?? '🛒',
+                      fallbackGlyph: items[i].categoryId == null ? '🛒' : (glyphOf[items[i].categoryId!] ?? '🛒'),
                     ),
-                    childCount: visible.length,
+                    childCount: items.length,
                   ),
                 ),
               ),
-              if (items.isEmpty)
+              if (feed.isLoading && items.isEmpty)
+                SliverPadding(
+                  padding: const EdgeInsets.symmetric(horizontal: Gr.pageX),
+                  sliver: SliverGrid(
+                    gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                      crossAxisCount: 3,
+                      crossAxisSpacing: 10,
+                      mainAxisSpacing: 20,
+                      mainAxisExtent: cellH,
+                    ),
+                    delegate: SliverChildBuilderDelegate((_, _) => const _CardSkeleton(), childCount: 6),
+                  ),
+                ),
+              if (feed.hasError && items.isEmpty)
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.all(40),
+                    child: Column(
+                      children: [
+                        Text(s.error, textAlign: TextAlign.center, style: Gr.text(14, color: Gr.ink3)),
+                        const SizedBox(height: 12),
+                        _Pill(label: s.retry, onTap: () => ref.invalidate(productFeedProvider(query))),
+                      ],
+                    ),
+                  ),
+                ),
+              if (feed.hasValue && items.isEmpty)
                 SliverToBoxAdapter(
                   child: Padding(
                     padding: const EdgeInsets.all(40),
                     child: Center(child: Text(s.noResults, style: Gr.text(14, color: Gr.ink3))),
                   ),
                 ),
-              if (remaining > 0)
+              if (feed.value?.hasMore == true)
                 SliverToBoxAdapter(
                   child: Padding(
                     padding: const EdgeInsets.only(top: 20),
                     child: Center(
-                      child: GestureDetector(
-                        onTap: () {
-                          AppHaptics.tick();
-                          setState(() => _shown += _pageSize);
-                        },
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 9),
-                          decoration: BoxDecoration(
-                            color: Gr.surface,
-                            borderRadius: BorderRadius.circular(Gr.pill),
-                            border: Border.all(color: Gr.primary.withValues(alpha: 0.15)),
-                          ),
-                          child: Text(s.groceryLoadMore(remaining), style: Gr.text(13, weight: 600, color: Gr.primary, height: 1.25)),
-                        ),
-                      ),
+                      child: feed.value!.loadingMore
+                          ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.4, color: Gr.primary))
+                          : _Pill(
+                              label: s.groceryLoadMore(feed.value!.remaining),
+                              onTap: () {
+                                AppHaptics.tick();
+                                ref.read(productFeedProvider(query).notifier).loadMore();
+                              },
+                            ),
                     ),
                   ),
                 ),
@@ -307,4 +305,47 @@ class _GroceryCategoryScreenState extends ConsumerState<GroceryCategoryScreen> {
       ),
     );
   }
+}
+
+class _Pill extends StatelessWidget {
+  const _Pill({required this.label, required this.onTap});
+
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => GestureDetector(
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 9),
+          decoration: BoxDecoration(
+            color: Gr.surface,
+            borderRadius: BorderRadius.circular(Gr.pill),
+            border: Border.all(color: Gr.primary.withValues(alpha: 0.15)),
+          ),
+          child: Text(label, style: Gr.text(13, weight: 600, color: Gr.primary, height: 1.25)),
+        ),
+      );
+}
+
+/// A grey placeholder in the card's shape while the first page loads.
+class _CardSkeleton extends StatelessWidget {
+  const _CardSkeleton();
+
+  @override
+  Widget build(BuildContext context) => Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          AspectRatio(
+            aspectRatio: 1,
+            child: DecoratedBox(
+              decoration: BoxDecoration(color: Gr.surface2, borderRadius: BorderRadius.circular(Gr.rCardCompact)),
+            ),
+          ),
+          const SizedBox(height: 8),
+          Container(height: 12, width: 80, decoration: BoxDecoration(color: Gr.surface2, borderRadius: BorderRadius.circular(6))),
+          const SizedBox(height: 6),
+          Container(height: 10, width: 48, decoration: BoxDecoration(color: Gr.surface2, borderRadius: BorderRadius.circular(6))),
+        ],
+      );
 }

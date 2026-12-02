@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/network/api_client.dart';
 import '../domain/storefront.dart';
+import 'product_feed.dart';
 
 /// Store resolution and availability (spec §6, §17, §31).
 class StoreRepository {
@@ -13,6 +14,12 @@ class StoreRepository {
   Future<Storefront> resolve(String token) async {
     final json = await _api.get('/stores/${token.toUpperCase()}');
     return Storefront.fromJson(json);
+  }
+
+  /// One page of a supermarket's products (see product_feed.dart).
+  Future<ProductPage> items(ProductQuery query, {required int page}) async {
+    final json = await _api.get('/stores/${query.token.toUpperCase()}/items', query: query.toParams(page));
+    return ProductPage.fromJson(json);
   }
 
   /// Bookable start times for a day (spec §17).

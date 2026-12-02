@@ -354,6 +354,25 @@ class Strings {
   String groceryCategoriesSummary(int categories, int products) =>
       _('$categories أقسام • $products منتج', '$categories categories • $products products');
   String groceryProductsCount(int n) => _('$n منتج', '$n products');
+  String groceryGroupsSummary(int groups, int products) => _(
+        '$groups قسم • أكثر من ${_thousands(products)} منتج',
+        '$groups departments • over ${_thousands(products)} products',
+      );
+  String groceryGroupsCount(int n) => _('$n قسم', '$n departments');
+  String get groceryAllCategories => _('كل الأقسام', 'All departments');
+  String get groceryFreshDaily => _('طازج يوميًا', 'Fresh daily');
+  String get groceryShopNow => _('تسوق الآن', 'Shop now');
+  String groceryProductsCountShort(int n) => _('${_thousands(n)} منتج', '${_thousands(n)} products');
+
+  static String _thousands(int n) {
+    final digits = n.toString();
+    final out = StringBuffer();
+    for (var i = 0; i < digits.length; i++) {
+      if (i > 0 && (digits.length - i) % 3 == 0) out.write(',');
+      out.write(digits[i]);
+    }
+    return out.toString();
+  }
   String groceryItemsCount(int n) => _(n == 1 ? 'منتج واحد' : '$n منتجات', n == 1 ? '1 item' : '$n items');
   String groceryLoadMore(int remaining) => _('عرض المزيد ($remaining منتج)', 'Show more ($remaining products)');
   String get groceryAllChip => _('الكل', 'All');

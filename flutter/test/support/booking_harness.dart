@@ -7,6 +7,7 @@ import 'package:wasla/core/localization/strings.dart';
 import 'package:wasla/features/booking/data/booking_repository.dart';
 import 'package:wasla/features/booking/data/store_bookings_provider.dart';
 import 'package:wasla/features/booking/presentation/booking_flow_screen.dart';
+import 'package:wasla/features/stores/data/product_feed.dart';
 import 'package:wasla/features/stores/data/store_repository.dart';
 import 'package:wasla/features/stores/domain/storefront.dart';
 
@@ -31,6 +32,11 @@ import 'package:wasla/features/stores/domain/storefront.dart';
 /// pixels would ever catch.
 class FakeStoreRepository implements StoreRepository {
   FakeStoreRepository({required this.storefront, this.slotsFor});
+
+  /// Paged products (supermarkets); the booking harness has none.
+  @override
+  Future<ProductPage> items(ProductQuery query, {required int page}) async =>
+      const ProductPage(items: [], total: 0, page: 1, hasMore: false);
 
   final Storefront storefront;
 

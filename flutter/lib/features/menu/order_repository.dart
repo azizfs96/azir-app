@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/network/api_client.dart';
 import '../auth/data/auth_repository.dart';
+import '../stores/data/product_feed.dart';
 import '../stores/data/store_repository.dart';
 import 'cart_controller.dart';
 
@@ -20,6 +21,19 @@ Future<bool> reorderIntoCart(WidgetRef ref, OrderResult order) async {
   if (menu == null) return false;
 
   final byId = {for (final item in menu.allItems) item.id: item};
+  // A supermarket payload is a summary without products: fetch the ones the
+  // order held by id.
+  final wanted = [for (final line in order.items) if (line.itemId != null && !byId.containsKey(line.itemId)) line.itemId!];
+  if (wanted.isNotEmpty && menu.isSummary) {
+    try {
+      final page = await ref.read(storeRepositoryProvider).items(ProductQuery(token: token, ids: wanted, perPage: 60), page: 1);
+      for (final item in page.items) {
+        byId[item.id] = item;
+      }
+    } catch (_) {
+      // Whatever could not be fetched is simply left out of the cart.
+    }
+  }
 
   final lines = <CartLine>[];
   for (final line in order.items) {

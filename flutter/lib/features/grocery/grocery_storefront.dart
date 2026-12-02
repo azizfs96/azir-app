@@ -65,6 +65,7 @@ class _GroceryStorefrontState extends ConsumerState<GroceryStorefront> {
   }
 
   void _openCategory(int id) => context.push('/s/${widget.token}/category/$id');
+  void _openGroup(String key) => context.push('/s/${widget.token}/category/group?key=$key');
 
   void _jumpTo(int categoryId) {
     AppHaptics.tick();
@@ -89,7 +90,7 @@ class _GroceryStorefrontState extends ConsumerState<GroceryStorefront> {
     return viewport.getOffsetToReveal(box, 0).offset - _scroll.offset;
   }
 
-  Widget _stickyTools(BuildContext context, List<MenuCategory> categories) {
+  Widget _stickyTools(BuildContext context, List<MenuCategory> categories, List<MenuGroup> groups) {
     final statusTop = MediaQuery.paddingOf(context).top;
     return AnimatedBuilder(
       animation: _scroll,
@@ -123,7 +124,19 @@ class _GroceryStorefrontState extends ConsumerState<GroceryStorefront> {
                     onFilter: () => context.push('/s/${widget.token}/categories'),
                   ),
                 ),
-                if (categories.isNotEmpty) ...[
+                if (groups.isNotEmpty) ...[
+                  const SizedBox(height: 10),
+                  SizedBox(
+                    height: 34,
+                    child: ListView.separated(
+                      scrollDirection: Axis.horizontal,
+                      padding: const EdgeInsets.symmetric(horizontal: Gr.pageX),
+                      itemCount: groups.length,
+                      separatorBuilder: (_, _) => const SizedBox(width: 8),
+                      itemBuilder: (_, i) => GrChip(label: groups[i].name, onTap: () => _openGroup(groups[i].key)),
+                    ),
+                  ),
+                ] else if (categories.isNotEmpty) ...[
                   const SizedBox(height: 10),
                   SizedBox(
                     height: 34,
@@ -151,19 +164,18 @@ class _GroceryStorefrontState extends ConsumerState<GroceryStorefront> {
     // countdown); the merchant's featured picks are "best sellers".
     final deals = menu.deals.where((i) => i.isAvailable).toList();
     final featured = menu.featured.where((i) => i.isAvailable).toList();
-    final glyphOf = glyphByItem(menu);
     final promo = store.popups.isNotEmpty ? store.popups.first.image : store.cover;
     final cart = ref.watch(cartForStoreProvider(widget.token));
 
-    // The hero's headline is the store's best live discount and its category.
+    // The hero's headline is the store's best live discount and its category
+    // (the deals strip is already deepest-first).
     _Deal? deal;
-    for (final c in menu.categories) {
-      for (final i in c.items) {
-        if (i.hasDiscount && i.isAvailable && (deal == null || i.discountPercent! > deal.percent)) {
-          deal = _Deal(percent: i.discountPercent!, category: c);
-        }
-      }
+    final best = deals.firstOrNull;
+    if (best != null && best.discountPercent != null) {
+      final category = menu.categories.where((c) => c.id == best.categoryId).firstOrNull;
+      if (category != null) deal = _Deal(percent: best.discountPercent!, category: category);
     }
+    final groups = menu.groups.where((g) => g.itemCount > 0).toList();
 
     final width = MediaQuery.sizeOf(context).width;
     final cellW = (width - Gr.pageX * 2 - 14) / 2;
@@ -181,7 +193,7 @@ class _GroceryStorefrontState extends ConsumerState<GroceryStorefront> {
               token: widget.token,
               item: items[i],
               s: s,
-              fallbackGlyph: glyphOf[items[i].id] ?? '🛒',
+              fallbackGlyph: glyphFor(menu, items[i]),
             ),
             childCount: items.length,
           ),
@@ -218,18 +230,20 @@ class _GroceryStorefrontState extends ConsumerState<GroceryStorefront> {
                     // The smart shopping list: type the whole list once.
                     const SizedBox(height: 12),
                     SmartListEntryCard(onTap: () => context.push('/s/${widget.token}/smart-list')),
-                    if (promo != null && categories.isNotEmpty) ...[
+                    if (promo != null && (categories.isNotEmpty || groups.isNotEmpty)) ...[
                       const SizedBox(height: 14),
                       _HeroOffer(
                         image: promo,
                         deal: deal,
                         s: s,
-                        onTap: () => _jumpTo((deal?.category ?? categories.first).id),
+                        onTap: () => menu.isSummary
+                            ? context.push('/s/${widget.token}/category/deals')
+                            : _jumpTo((deal?.category ?? categories.first).id),
                       ),
                     ],
                   ]),
                 ),
-                if (categories.isNotEmpty) ...[
+                if (groups.isNotEmpty || categories.isNotEmpty) ...[
                   gap,
                   SliverPadding(
                     padding: const EdgeInsets.symmetric(horizontal: Gr.pageX),
@@ -241,7 +255,11 @@ class _GroceryStorefrontState extends ConsumerState<GroceryStorefront> {
                     ),
                   ),
                   gap,
-                  SliverToBoxAdapter(child: _CategoryTiles(categories: categories, onTap: _openCategory)),
+                  SliverToBoxAdapter(
+                    child: groups.isNotEmpty
+                        ? _GroupTiles(groups: groups, onTap: _openGroup)
+                        : _CategoryTiles(categories: categories, onTap: _openCategory),
+                  ),
                 ],
                 if (deals.isNotEmpty) ...[
                   sectionGap,
@@ -278,6 +296,7 @@ class _GroceryStorefrontState extends ConsumerState<GroceryStorefront> {
                     sliver: grid(featured.take(4).toList()),
                   ),
                 ],
+                if (!menu.isSummary)
                 for (final category in categories) ...[
                   sectionGap,
                   SliverPadding(
@@ -323,7 +342,7 @@ class _GroceryStorefrontState extends ConsumerState<GroceryStorefront> {
               ],
             ),
           ),
-          _stickyTools(context, categories),
+          _stickyTools(context, categories, groups),
           Align(
             alignment: Alignment.bottomCenter,
             child: Column(
@@ -547,6 +566,37 @@ class _CategoryTiles extends StatelessWidget {
         itemCount: categories.length,
         separatorBuilder: (_, _) => const SizedBox(width: 10),
         itemBuilder: (_, i) => GrCategoryTile(category: categories[i], onTap: () => onTap(categories[i].id)),
+      ),
+    );
+  }
+}
+
+/// The departments as home tiles: five spread across the width, more scroll.
+class _GroupTiles extends StatelessWidget {
+  const _GroupTiles({required this.groups, required this.onTap});
+
+  final List<MenuGroup> groups;
+  final ValueChanged<String> onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    if (groups.length <= 5) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(horizontal: Gr.pageX),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [for (final g in groups) GrGroupTile(group: g, onTap: () => onTap(g.key))],
+        ),
+      );
+    }
+    return SizedBox(
+      height: 64 + 8 + 20,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: Gr.pageX),
+        itemCount: groups.length,
+        separatorBuilder: (_, _) => const SizedBox(width: 10),
+        itemBuilder: (_, i) => GrGroupTile(group: groups[i], onTap: () => onTap(groups[i].key)),
       ),
     );
   }

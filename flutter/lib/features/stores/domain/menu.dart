@@ -146,41 +146,112 @@ class MenuCategory {
     required this.name,
     required this.items,
     this.image,
+    this.photo,
+    this.itemCount,
+    this.groupKey,
+    this.groupName,
+    this.groupPhoto,
   });
 
-  factory MenuCategory.fromJson(Map<String, dynamic> json) => MenuCategory(
-        id: json['id'] as int,
-        name: json['name'] as String? ?? '',
-        image: json['image'] as String?,
-        items: ((json['items'] as List?) ?? const [])
-            .whereType<Map<String, dynamic>>()
-            .map(MenuItem.fromJson)
-            .toList(),
-      );
+  factory MenuCategory.fromJson(Map<String, dynamic> json) {
+    final group = json['group'] is Map<String, dynamic> ? json['group'] as Map<String, dynamic> : null;
+    return MenuCategory(
+      id: json['id'] as int,
+      name: json['name'] as String? ?? '',
+      image: json['image'] as String?,
+      photo: json['photo'] as String?,
+      itemCount: (json['item_count'] as num?)?.toInt(),
+      groupKey: group?['key'] as String?,
+      groupName: group?['name'] as String?,
+      groupPhoto: group?['photo'] as String?,
+      items: ((json['items'] as List?) ?? const [])
+          .whereType<Map<String, dynamic>>()
+          .map(MenuItem.fromJson)
+          .toList(),
+    );
+  }
 
   final int id;
   final String name;
   final String? image;
+
+  /// The design's photo for this sub-category (library-mirrored categories).
+  final String? photo;
+
+  /// How many products it holds when the payload is a summary (no items).
+  final int? itemCount;
+
+  /// The design group (main category) it folds into, when known.
+  final String? groupKey;
+  final String? groupName;
+  final String? groupPhoto;
   final List<MenuItem> items;
+
+  int get count => itemCount ?? items.length;
+}
+
+/// One of the supermarket design's main categories ("الخضار والفواكه" …):
+/// a photo, a name and how many of the store's products fall under it.
+class MenuGroup {
+  const MenuGroup({required this.key, required this.name, required this.photo, required this.itemCount});
+
+  factory MenuGroup.fromJson(Map<String, dynamic> json) => MenuGroup(
+        key: json['key'] as String? ?? '',
+        name: json['name'] as String? ?? json['name_ar'] as String? ?? '',
+        photo: json['photo'] as String?,
+        itemCount: (json['item_count'] as num?)?.toInt() ?? 0,
+      );
+
+  final String key;
+  final String name;
+  final String? photo;
+  final int itemCount;
 }
 
 /// The whole menu tree for one restaurant storefront.
 class Menu {
-  const Menu({required this.categories, required this.uncategorised});
+  const Menu({
+    required this.categories,
+    required this.uncategorised,
+    this.groups = const [],
+    this.serverFeatured,
+    this.serverDeals,
+    this.itemCount,
+  });
 
-  factory Menu.fromJson(Map<String, dynamic> json) => Menu(
-        categories: ((json['categories'] as List?) ?? const [])
-            .whereType<Map<String, dynamic>>()
-            .map(MenuCategory.fromJson)
-            .toList(),
-        uncategorised: ((json['uncategorised'] as List?) ?? const [])
-            .whereType<Map<String, dynamic>>()
-            .map(MenuItem.fromJson)
-            .toList(),
-      );
+  factory Menu.fromJson(Map<String, dynamic> json) {
+    List<MenuItem>? items(String key) => json[key] is List
+        ? (json[key] as List).whereType<Map<String, dynamic>>().map(MenuItem.fromJson).toList()
+        : null;
+    return Menu(
+      categories: ((json['categories'] as List?) ?? const [])
+          .whereType<Map<String, dynamic>>()
+          .map(MenuCategory.fromJson)
+          .toList(),
+      uncategorised: items('uncategorised') ?? const [],
+      groups: ((json['groups'] as List?) ?? const []).whereType<Map<String, dynamic>>().map(MenuGroup.fromJson).toList(),
+      serverFeatured: items('featured'),
+      serverDeals: items('deals'),
+      itemCount: (json['item_count'] as num?)?.toInt(),
+    );
+  }
 
   final List<MenuCategory> categories;
   final List<MenuItem> uncategorised;
+
+  /// A supermarket payload is a SUMMARY: the design's groups, categories with
+  /// counts but no products, and a few featured / deal products picked by the
+  /// server. Products are then paged through the store's items endpoint.
+  final List<MenuGroup> groups;
+  final List<MenuItem>? serverFeatured;
+  final List<MenuItem>? serverDeals;
+  final int? itemCount;
+
+  /// True when products must be fetched per category / search (see above).
+  bool get isSummary => itemCount != null;
+
+  /// Every product the store holds (counted, not necessarily loaded).
+  int get totalItems => itemCount ?? allItems.length;
 
   // A menu is immutable, so the flattened / filtered views are computed once
   // per instance. A supermarket menu holds thousands of products and these
@@ -200,7 +271,7 @@ class Menu {
   /// Featured products, the merchant's most recent picks first (ties and
   /// undated ones keep menu order). The home screen shows only a few, so the
   /// product just marked "best seller" in the dashboard must be among them.
-  List<MenuItem> get featured => _featured[this] ??= _computeFeatured();
+  List<MenuItem> get featured => serverFeatured ?? (_featured[this] ??= _computeFeatured());
 
   List<MenuItem> _computeFeatured() {
     final picks = allItems.where((i) => i.isFeatured).toList();
@@ -216,7 +287,7 @@ class Menu {
   }
 
   /// Discounted products, deepest discount first — "today's offers".
-  List<MenuItem> get deals => _deals[this] ??= _computeDeals();
+  List<MenuItem> get deals => serverDeals ?? (_deals[this] ??= _computeDeals());
 
   List<MenuItem> _computeDeals() {
     final list = allItems.where((i) => i.hasDiscount).toList();
@@ -224,5 +295,5 @@ class Menu {
     return List.unmodifiable(list);
   }
 
-  bool get isEmpty => allItems.isEmpty;
+  bool get isEmpty => totalItems == 0;
 }

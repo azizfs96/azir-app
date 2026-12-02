@@ -361,3 +361,129 @@ Map<int, String> glyphByItem(Menu menu) {
 }
 
 final _glyphs = Expando<Map<int, String>>('glyphByItem');
+
+/// Category id → emoji, for products that arrive from the paged endpoint
+/// (they carry `categoryId`, and a summary payload lists no items).
+Map<int, String> glyphByCategory(Menu menu) =>
+    _categoryGlyphs[menu] ??= {for (final c in menu.categories) c.id: categoryGlyph(c.name)};
+
+final _categoryGlyphs = Expando<Map<int, String>>('glyphByCategory');
+
+/// A product's fallback emoji whichever way it was loaded.
+String glyphFor(Menu menu, MenuItem item) =>
+    glyphByItem(menu)[item.id] ?? (item.categoryId == null ? null : glyphByCategory(menu)[item.categoryId!]) ?? '🛒';
+
+/// Figma "Category Card" (main categories / sub-categories): a square white
+/// tile with the design's photo (20pt corners, card shadow), the name in 13pt
+/// bold and the product count in 11pt grey. [emoji] stands in for a missing
+/// photo.
+class GrPhotoCard extends StatelessWidget {
+  const GrPhotoCard({
+    super.key,
+    required this.photo,
+    required this.name,
+    required this.count,
+    required this.onTap,
+    this.emoji = '🛒',
+    this.radius = Gr.rCategoryCard,
+  });
+
+  final String? photo;
+  final String name;
+  final String? count;
+  final VoidCallback onTap;
+  final String emoji;
+  final double radius;
+
+  @override
+  Widget build(BuildContext context) {
+    final glyph = Center(child: Text(emoji, style: const TextStyle(fontSize: 40, height: 1)));
+    return GestureDetector(
+      onTap: onTap,
+      behavior: HitTestBehavior.opaque,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          AspectRatio(
+            aspectRatio: 1,
+            child: Container(
+              decoration: BoxDecoration(
+                color: Gr.surface,
+                borderRadius: BorderRadius.circular(radius),
+                boxShadow: Gr.cardShadow,
+              ),
+              clipBehavior: Clip.antiAlias,
+              child: photo == null
+                  ? glyph
+                  : Padding(
+                      padding: const EdgeInsets.all(8),
+                      child: AppImage(url: photo!, fit: BoxFit.contain, placeholderColor: Gr.surface, error: glyph),
+                    ),
+            ),
+          ),
+          const SizedBox(height: 8),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 2),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(name, maxLines: 2, overflow: TextOverflow.ellipsis, style: Gr.text(13, weight: 700, height: 1.25)),
+                if (count != null) Text(count!, maxLines: 1, style: Gr.text(11, color: Gr.ink3, height: 1.25)),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// The home screen's "shop by department" tile: the group's photo in a 64pt
+/// rounded tile and its name under it (Figma "Category Tiles").
+class GrGroupTile extends StatelessWidget {
+  const GrGroupTile({super.key, required this.group, required this.onTap, this.width = 64});
+
+  final MenuGroup group;
+  final VoidCallback onTap;
+  final double width;
+
+  @override
+  Widget build(BuildContext context) {
+    final glyph = Center(child: Text(categoryGlyph(group.name), style: const TextStyle(fontSize: 30, height: 1)));
+    return GestureDetector(
+      onTap: onTap,
+      behavior: HitTestBehavior.opaque,
+      child: SizedBox(
+        width: width + 8,
+        child: Column(
+          children: [
+            Container(
+              width: width,
+              height: width,
+              decoration: BoxDecoration(
+                color: Gr.surface,
+                borderRadius: BorderRadius.circular(Gr.rCategoryTile),
+                boxShadow: Gr.tileShadow,
+              ),
+              clipBehavior: Clip.antiAlias,
+              child: group.photo == null
+                  ? glyph
+                  : Padding(
+                      padding: const EdgeInsets.all(4),
+                      child: AppImage(url: group.photo!, fit: BoxFit.contain, placeholderColor: Gr.surface, error: glyph),
+                    ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              group.name,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.center,
+              style: Gr.text(12, weight: 700),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

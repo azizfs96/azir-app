@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -6,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../core/haptics.dart';
 import '../../core/localization/strings.dart';
 import '../menu/cart_controller.dart';
+import '../stores/data/product_feed.dart';
 import '../stores/data/store_repository.dart';
 import '../stores/domain/menu.dart';
 import 'grocery_nav_bar.dart';
@@ -31,7 +34,19 @@ class _GrocerySearchScreenState extends ConsumerState<GrocerySearchScreen> {
   final _controller = TextEditingController();
   final _focus = FocusNode();
   String _query = '';
+
+  /// The term actually sent to the server — settled 300 ms after typing stops.
+  String _term = '';
+  Timer? _debounce;
   List<String> _recent = const [];
+
+  void _onChanged(String value) {
+    setState(() => _query = value);
+    _debounce?.cancel();
+    _debounce = Timer(const Duration(milliseconds: 300), () {
+      if (mounted) setState(() => _term = value.trim());
+    });
+  }
 
   String get _recentKey => 'wasla.grocery_recent.${widget.token}';
 
@@ -63,6 +78,7 @@ class _GrocerySearchScreenState extends ConsumerState<GrocerySearchScreen> {
 
   @override
   void dispose() {
+    _debounce?.cancel();
     _controller.dispose();
     _focus.dispose();
     super.dispose();
@@ -92,7 +108,11 @@ class _GrocerySearchScreenState extends ConsumerState<GrocerySearchScreen> {
   void _search(String term) {
     _controller.text = term;
     _controller.selection = TextSelection.collapsed(offset: term.length);
-    setState(() => _query = term);
+    _debounce?.cancel();
+    setState(() {
+      _query = term;
+      _term = term.trim();
+    });
     _remember(term);
   }
 
@@ -101,16 +121,17 @@ class _GrocerySearchScreenState extends ConsumerState<GrocerySearchScreen> {
     final s = Strings.of(context);
     final store = ref.watch(storefrontProvider(widget.token)).value;
     final menu = store?.menu ?? const Menu(categories: [], uncategorised: []);
-    final glyphOf = glyphByItem(menu);
     final cart = ref.watch(cartForStoreProvider(widget.token));
     final featured = menu.featured.where((i) => i.isAvailable).toList();
     final popular = (featured.isNotEmpty ? featured : menu.allItems).take(5).toList();
     final suggested = (featured.length >= 3 ? featured : menu.allItems).take(3).toList();
 
     final q = _query.trim();
-    final results = q.isEmpty
-        ? const <MenuItem>[]
-        : menu.allItems.where((i) => i.name.contains(q) || (i.description ?? '').contains(q)).toList();
+    // Results come from the server (a supermarket has far more products than
+    // the storefront payload carries), one page at a time.
+    final searchQuery = _term.isEmpty ? null : ProductQuery(token: widget.token, search: _term);
+    final feed = searchQuery == null ? null : ref.watch(productFeedProvider(searchQuery));
+    final results = feed?.value?.items ?? const <MenuItem>[];
 
     final width = MediaQuery.sizeOf(context).width;
     final cellW = (width - Gr.pageX * 2 - 10 * 2) / 3;
@@ -129,7 +150,7 @@ class _GrocerySearchScreenState extends ConsumerState<GrocerySearchScreen> {
               item: items[i],
               s: s,
               style: GroceryCardStyle.compact,
-              fallbackGlyph: glyphOf[items[i].id] ?? '🛒',
+              fallbackGlyph: glyphFor(menu, items[i]),
             ),
             childCount: items.length,
           ),
@@ -170,7 +191,7 @@ class _GrocerySearchScreenState extends ConsumerState<GrocerySearchScreen> {
                           controller: _controller,
                           focusNode: _focus,
                           hint: s.grocerySearchFieldHint,
-                          onChanged: (v) => setState(() => _query = v),
+                          onChanged: _onChanged,
                           onSubmitted: _remember,
                         ),
                       ),
@@ -180,15 +201,45 @@ class _GrocerySearchScreenState extends ConsumerState<GrocerySearchScreen> {
                 ]),
               ),
               if (q.isNotEmpty) ...[
-                if (results.isEmpty)
+                if (feed == null || (feed.isLoading && results.isEmpty))
+                  const SliverToBoxAdapter(
+                    child: Padding(
+                      padding: EdgeInsets.all(40),
+                      child: Center(child: SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.4, color: Gr.primary))),
+                    ),
+                  )
+                else if (results.isEmpty)
                   SliverToBoxAdapter(
                     child: Padding(
                       padding: const EdgeInsets.all(40),
-                      child: Center(child: Text(s.noResults, style: Gr.text(14, color: Gr.ink3))),
+                      child: Center(child: Text(feed.hasError ? s.error : s.noResults, style: Gr.text(14, color: Gr.ink3))),
                     ),
                   )
-                else
+                else ...[
                   SliverPadding(padding: const EdgeInsets.symmetric(horizontal: Gr.pageX), sliver: grid(results)),
+                  if (feed.value?.hasMore == true)
+                    SliverToBoxAdapter(
+                      child: Padding(
+                        padding: const EdgeInsets.only(top: 20),
+                        child: Center(
+                          child: feed.value!.loadingMore
+                              ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.4, color: Gr.primary))
+                              : GestureDetector(
+                                  onTap: () => ref.read(productFeedProvider(searchQuery!).notifier).loadMore(),
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 9),
+                                    decoration: BoxDecoration(
+                                      color: Gr.surface,
+                                      borderRadius: BorderRadius.circular(Gr.pill),
+                                      border: Border.all(color: Gr.primary.withValues(alpha: 0.15)),
+                                    ),
+                                    child: Text(s.groceryLoadMore(feed.value!.remaining), style: Gr.text(13, weight: 600, color: Gr.primary, height: 1.25)),
+                                  ),
+                                ),
+                        ),
+                      ),
+                    ),
+                ],
               ] else
                 SliverPadding(
                   padding: const EdgeInsets.symmetric(horizontal: Gr.pageX),
