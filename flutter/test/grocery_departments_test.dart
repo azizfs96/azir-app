@@ -143,7 +143,9 @@ void main() {
     expect(find.text('مشروبات'), findsOneWidget, reason: 'title');
     expect(find.text('عصير تفاح'), findsOneWidget);
     expect(find.text('81 منتج'), findsOneWidget);
-    expect(find.textContaining('عرض المزيد'), findsOneWidget);
+    // More pages exist: the grid keeps loading as it scrolls (no "show more" tap).
+    expect(find.textContaining('عرض المزيد'), findsNothing);
+    expect(calls.length, greaterThanOrEqualTo(1));
 
     // Narrow to one sub-category: a new query, its own first page.
     await tester.tap(find.text('الماء والثلج'));

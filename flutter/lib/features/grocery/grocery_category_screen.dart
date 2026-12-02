@@ -91,6 +91,15 @@ class _GroceryCategoryScreenState extends ConsumerState<GroceryCategoryScreen> {
     if (picked != null && mounted) setState(() => _sort = picked);
   }
 
+  /// Asks for the next page once per page: the grid builds the trailing
+  /// cards as they scroll into view, so this fires right before the end.
+  void _loadMoreSoon(ProductQuery query, ProductFeed? feed) {
+    if (feed == null || !feed.hasMore || feed.loadingMore) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) ref.read(productFeedProvider(query).notifier).loadMore();
+    });
+  }
+
   /// The department this screen lives in: given, or the opened category's.
   String? _groupKey(Menu menu) =>
       widget.group ?? menu.categories.where((c) => c.id == widget.categoryId).firstOrNull?.groupKey;
@@ -227,13 +236,18 @@ class _GroceryCategoryScreenState extends ConsumerState<GroceryCategoryScreen> {
                     mainAxisExtent: cellH,
                   ),
                   delegate: SliverChildBuilderDelegate(
-                    (_, i) => GroceryProductCard(
-                      token: widget.token,
-                      item: items[i],
-                      s: s,
-                      style: GroceryCardStyle.compact,
-                      fallbackGlyph: items[i].categoryId == null ? '🛒' : (glyphOf[items[i].categoryId!] ?? '🛒'),
-                    ),
+                    (_, i) {
+                      // Infinite scroll: building one of the last cards means
+                      // the customer is near the end — fetch the next page.
+                      if (i >= items.length - 6) _loadMoreSoon(query, feed.value);
+                      return GroceryProductCard(
+                        token: widget.token,
+                        item: items[i],
+                        s: s,
+                        style: GroceryCardStyle.compact,
+                        fallbackGlyph: items[i].categoryId == null ? '🛒' : (glyphOf[items[i].categoryId!] ?? '🛒'),
+                      );
+                    },
                     childCount: items.length,
                   ),
                 ),
@@ -272,20 +286,10 @@ class _GroceryCategoryScreenState extends ConsumerState<GroceryCategoryScreen> {
                   ),
                 ),
               if (feed.value?.hasMore == true)
-                SliverToBoxAdapter(
+                const SliverToBoxAdapter(
                   child: Padding(
-                    padding: const EdgeInsets.only(top: 20),
-                    child: Center(
-                      child: feed.value!.loadingMore
-                          ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.4, color: Gr.primary))
-                          : _Pill(
-                              label: s.groceryLoadMore(feed.value!.remaining),
-                              onTap: () {
-                                AppHaptics.tick();
-                                ref.read(productFeedProvider(query).notifier).loadMore();
-                              },
-                            ),
-                    ),
+                    padding: EdgeInsets.only(top: 20),
+                    child: Center(child: SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.4, color: Gr.primary))),
                   ),
                 ),
               SliverToBoxAdapter(

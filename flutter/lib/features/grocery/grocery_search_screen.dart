@@ -145,13 +145,24 @@ class _GrocerySearchScreenState extends ConsumerState<GrocerySearchScreen> {
             mainAxisExtent: cellH,
           ),
           delegate: SliverChildBuilderDelegate(
-            (_, i) => GroceryProductCard(
-              token: widget.token,
-              item: items[i],
-              s: s,
-              style: GroceryCardStyle.compact,
-              fallbackGlyph: glyphFor(menu, items[i]),
-            ),
+            (_, i) {
+              // Infinite scroll for the results: near the end → next page.
+              if (searchQuery != null && i >= items.length - 6) {
+                final current = feed?.value;
+                if (current != null && current.hasMore && !current.loadingMore) {
+                  WidgetsBinding.instance.addPostFrameCallback((_) {
+                    if (mounted) ref.read(productFeedProvider(searchQuery).notifier).loadMore();
+                  });
+                }
+              }
+              return GroceryProductCard(
+                token: widget.token,
+                item: items[i],
+                s: s,
+                style: GroceryCardStyle.compact,
+                fallbackGlyph: glyphFor(menu, items[i]),
+              );
+            },
             childCount: items.length,
           ),
         );
@@ -218,25 +229,10 @@ class _GrocerySearchScreenState extends ConsumerState<GrocerySearchScreen> {
                 else ...[
                   SliverPadding(padding: const EdgeInsets.symmetric(horizontal: Gr.pageX), sliver: grid(results)),
                   if (feed.value?.hasMore == true)
-                    SliverToBoxAdapter(
+                    const SliverToBoxAdapter(
                       child: Padding(
-                        padding: const EdgeInsets.only(top: 20),
-                        child: Center(
-                          child: feed.value!.loadingMore
-                              ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.4, color: Gr.primary))
-                              : GestureDetector(
-                                  onTap: () => ref.read(productFeedProvider(searchQuery!).notifier).loadMore(),
-                                  child: Container(
-                                    padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 9),
-                                    decoration: BoxDecoration(
-                                      color: Gr.surface,
-                                      borderRadius: BorderRadius.circular(Gr.pill),
-                                      border: Border.all(color: Gr.primary.withValues(alpha: 0.15)),
-                                    ),
-                                    child: Text(s.groceryLoadMore(feed.value!.remaining), style: Gr.text(13, weight: 600, color: Gr.primary, height: 1.25)),
-                                  ),
-                                ),
-                        ),
+                        padding: EdgeInsets.only(top: 20),
+                        child: Center(child: SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.4, color: Gr.primary))),
                       ),
                     ),
                 ],
