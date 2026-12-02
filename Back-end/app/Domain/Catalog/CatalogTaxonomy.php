@@ -170,8 +170,15 @@ final class CatalogTaxonomy
     public static function groups(): array
     {
         $out = [];
+        $english = app()->getLocale() === 'en';
         foreach (self::GROUPS as $key => [$ar, $en]) {
-            $out[] = ['key' => $key, 'name_ar' => $ar, 'name_en' => $en, 'photo' => self::groupPhotoUrl($key)];
+            $out[] = [
+                'key' => $key,
+                'name' => $english ? $en : $ar,
+                'name_ar' => $ar,
+                'name_en' => $en,
+                'photo' => self::groupPhotoUrl($key),
+            ];
         }
 
         return $out;
