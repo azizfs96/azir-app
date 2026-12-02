@@ -14,7 +14,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  *
  * Engine-owned (RestaurantEngine): core code never references this model.
  */
-#[Fillable(['store_id', 'name_ar', 'name_en', 'image_path', 'sort_order', 'is_active'])]
+#[Fillable(['store_id', 'catalog_category_id', 'name_ar', 'name_en', 'image_path', 'sort_order', 'is_active'])]
 class MenuCategory extends Model
 {
     use BelongsToTenant, HasFactory;
@@ -27,6 +27,12 @@ class MenuCategory extends Model
     public function store(): BelongsTo
     {
         return $this->belongsTo(Store::class);
+    }
+
+    /** The shared-library category this store category mirrors (supermarkets). */
+    public function catalogCategory(): BelongsTo
+    {
+        return $this->belongsTo(CatalogCategory::class);
     }
 
     public function items(): HasMany

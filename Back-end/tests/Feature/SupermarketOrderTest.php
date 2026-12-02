@@ -144,10 +144,20 @@ class SupermarketOrderTest extends TestCase
         $this->assertFalse($json['configuration']['order_dine_in']);
         $this->assertEquals(10.0, $json['configuration']['delivery_fee']);
 
-        $milk = collect($json['menu']['categories'][0]['items'])->firstWhere('name', 'حليب طازج');
+        // A supermarket storefront carries no products — categories with
+        // counts, groups, and a few featured / deal products; the grids page
+        // through /stores/{token}/items.
+        $this->assertArrayNotHasKey('items', $json['menu']['categories'][0]);
+        $this->assertSame(2, $json['menu']['categories'][0]['item_count']);
+        $this->assertSame('حليب طازج', $json['menu']['deals'][0]['name']);
+
+        $items = $this->getJson("/api/v1/stores/{$this->store->public_token}/items?category_id={$json['menu']['categories'][0]['id']}")
+            ->assertOk()->json();
+        $milk = collect($items['data'])->firstWhere('name', 'حليب طازج');
         $this->assertSame(6.5, $milk['price']);
         $this->assertEquals(8.0, $milk['compare_at_price']);
         $this->assertSame(19, $milk['discount_percent']);
+        $this->assertSame(2, $items['meta']['total']);
         $this->assertSame('1 لتر', $milk['unit']);
         $this->assertSame(10, $milk['stock_quantity']);
         $this->assertTrue($milk['in_stock']);
@@ -217,8 +227,8 @@ class SupermarketOrderTest extends TestCase
     {
         MenuItem::withoutTenancy()->whereKey($this->milk->id)->update(['stock_quantity' => 0]);
 
-        $json = $this->getJson("/api/v1/stores/{$this->store->public_token}")->assertOk()->json();
-        $milk = collect($json['menu']['categories'][0]['items'])->firstWhere('name', 'حليب طازج');
+        $json = $this->getJson("/api/v1/stores/{$this->store->public_token}/items?q=".urlencode('حليب'))->assertOk()->json();
+        $milk = collect($json['data'])->firstWhere('name', 'حليب طازج');
 
         $this->assertFalse($milk['in_stock']);
     }

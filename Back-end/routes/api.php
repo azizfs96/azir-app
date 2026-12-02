@@ -79,6 +79,8 @@ Route::middleware('throttle:60,1')->group(function (): void {
     // THE QR RESOLUTION ENDPOINT. This is what a scan hits.
     Route::get('/stores/{token}', [StoreController::class, 'show']);
     Route::get('/stores/{token}/services', [StoreController::class, 'services']);
+    // Supermarket products, paged (the storefront payload carries no items).
+    Route::get('/stores/{token}/items', \App\Http\Controllers\Api\V1\PublicApi\StoreItemsController::class);
     Route::get('/stores/{token}/availability', [AvailabilityController::class, 'index']);
 
     // Supermarket AI shopping list: one model call per list, matched against

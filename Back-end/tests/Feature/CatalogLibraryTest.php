@@ -139,8 +139,8 @@ class CatalogLibraryTest extends TestCase
         // The storefront shows it like any hand-typed product.
         app(TenantContext::class)->setTenant(null);
         $this->app->forgetInstance(TenantContext::class);
-        $json = $this->getJson("/api/v1/stores/{$this->store->public_token}")->assertOk()->json();
-        $shown = collect($json['menu']['categories'])->flatMap(fn ($c) => $c['items'])->firstWhere('name', 'حليب المراعي كامل الدسم');
+        $json = $this->getJson("/api/v1/stores/{$this->store->public_token}/items?q=".urlencode('المراعي'))->assertOk()->json();
+        $shown = collect($json['data'])->firstWhere('name', 'حليب المراعي كامل الدسم');
         $this->assertNotNull($shown);
         $this->assertSame('https://cdn.example.com/p/a1.jpg', $shown['image']);
     }

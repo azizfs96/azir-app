@@ -2,8 +2,10 @@
 
 namespace App\Engines\Supermarket;
 
+use App\Domain\Catalog\CatalogTaxonomy;
 use App\Domain\Ordering\OrderStatus;
 use App\Engines\BusinessEngine;
+use Illuminate\Database\Eloquent\Collection;
 use App\Models\MenuCategory;
 use App\Models\MenuItem;
 use App\Models\Store;
@@ -136,7 +138,7 @@ class SupermarketEngine implements BusinessEngine
             ->where('is_active', true)
             ->orderBy('sort_order')
             ->orderBy('id')
-            ->with(['items' => $itemScope])
+            ->with(['items' => $itemScope, 'catalogCategory'])
             ->get();
 
         $uncategorised = MenuItem::query()
@@ -146,5 +148,59 @@ class SupermarketEngine implements BusinessEngine
             ->get();
 
         return ['categories' => $categories, 'uncategorised' => $uncategorised];
+    }
+
+    /**
+     * What the public storefront payload carries for a supermarket: the
+     * categories with their product counts (no products — a supermarket has
+     * tens of thousands, paged through /stores/{token}/items), the design's
+     * groups with counts and photos, and a handful of featured and deal
+     * products for the home screen.
+     */
+    public function storefrontCatalog(Store $store): array
+    {
+        $activeItems = fn ($q) => $q->where('is_active', true);
+
+        $categories = MenuCategory::query()
+            ->where('store_id', $store->id)
+            ->where('is_active', true)
+            ->orderBy('sort_order')
+            ->orderBy('id')
+            ->with('catalogCategory')
+            ->withCount(['items' => $activeItems])
+            ->get();
+
+        $countByGroup = [];
+        foreach ($categories as $category) {
+            $group = $category->catalogCategory?->group_key;
+            if ($group !== null) {
+                $countByGroup[$group] = ($countByGroup[$group] ?? 0) + (int) $category->items_count;
+            }
+        }
+        $groups = [];
+        foreach (CatalogTaxonomy::groups() as $group) {
+            if (($countByGroup[$group['key']] ?? 0) > 0) {
+                $groups[] = $group + ['item_count' => $countByGroup[$group['key']]];
+            }
+        }
+
+        $pick = fn () => MenuItem::query()
+            ->where('store_id', $store->id)
+            ->where('is_active', true)
+            ->where('is_available', true)
+            ->with(['optionGroups.options' => fn ($q) => $q->where('is_available', true), 'catalogProduct']);
+
+        $featured = $pick()->where('is_featured', true)->orderByDesc('featured_at')->orderBy('sort_order')->limit(8)->get();
+        $deals = $pick()->whereNotNull('compare_at_price')->whereColumn('compare_at_price', '>', 'price')
+            ->orderByRaw('(compare_at_price - price) / compare_at_price DESC')->orderBy('id')->limit(8)->get();
+
+        return [
+            'categories' => $categories,
+            'uncategorised' => new Collection,
+            'groups' => $groups,
+            'featured' => $featured,
+            'deals' => $deals,
+            'item_count' => (int) $categories->sum('items_count'),
+        ];
     }
 }

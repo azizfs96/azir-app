@@ -197,6 +197,7 @@ class CatalogLibraryController extends MerchantController
 
         return MenuCategory::create([
             'store_id' => $store->id,
+            'catalog_category_id' => $category->id,
             'name_ar' => $category->name_ar,
             'name_en' => $category->name_en,
             'sort_order' => $sort,

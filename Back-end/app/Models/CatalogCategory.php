@@ -11,7 +11,7 @@ use Illuminate\Support\Str;
  */
 class CatalogCategory extends Model
 {
-    protected $fillable = ['name_ar', 'name_en', 'slug', 'sort_order'];
+    protected $fillable = ['name_ar', 'name_en', 'slug', 'sort_order', 'group_key', 'photo_key'];
 
     public function products(): HasMany
     {

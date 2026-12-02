@@ -128,11 +128,20 @@ class StorefrontResource extends JsonResource
              */
             ...($engine->takesOrders()
                 ? ['menu' => (function () use ($engine) {
-                    $catalog = $engine->catalog($this->resource);
+                    // A supermarket ships a summary (categories with counts,
+                    // groups, a few featured / deal products) and the app
+                    // pages the products through /stores/{token}/items.
+                    $catalog = method_exists($engine, 'storefrontCatalog')
+                        ? $engine->storefrontCatalog($this->resource)
+                        : $engine->catalog($this->resource);
 
                     return [
                         'categories' => MenuCategoryResource::collection($catalog['categories']),
                         'uncategorised' => MenuItemResource::collection($catalog['uncategorised']),
+                        ...(isset($catalog['groups']) ? ['groups' => $catalog['groups']] : []),
+                        ...(isset($catalog['featured']) ? ['featured' => MenuItemResource::collection($catalog['featured'])] : []),
+                        ...(isset($catalog['deals']) ? ['deals' => MenuItemResource::collection($catalog['deals'])] : []),
+                        ...(isset($catalog['item_count']) ? ['item_count' => $catalog['item_count']] : []),
                     ];
                 })()]
                 : []),
