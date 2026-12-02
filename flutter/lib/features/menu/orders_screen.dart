@@ -1,8 +1,10 @@
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/localization/strings.dart';
+import '../../core/network/api_client.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/app_image.dart';
 import '../../core/widgets/riyal_price.dart';
@@ -39,7 +41,7 @@ class OrdersScreen extends ConsumerWidget {
         child: (active.isLoading || past.isLoading)
             ? const Center(child: CircularProgressIndicator(strokeWidth: 2))
             : (active.hasError && past.hasError)
-                ? _error(s, () {
+                ? _error(s, _describe(active.error ?? past.error!), () {
                     ref.invalidate(myOrdersProvider('active'));
                     ref.invalidate(myOrdersProvider('past'));
                   })
@@ -70,9 +72,24 @@ class OrdersScreen extends ConsumerWidget {
         ],
       );
 
+  // What went wrong, in one short line a tester can report: the server's own
+  // (localized) message when there is one, else the HTTP status and error
+  // code, else the transport failure.
+  static String _describe(Object error) {
+    if (error is DioException) {
+      final failure = ApiFailure.from(error);
+      if (failure.fromServer) return failure.message;
+      final status = error.response?.statusCode;
+      if (status != null) return 'HTTP $status${failure.code == null ? '' : ' · ${failure.code}'}';
+      return error.type.name;
+    }
+    final text = error.toString();
+    return text.length > 120 ? '${text.substring(0, 120)}…' : text;
+  }
+
   // A load failure is NOT "no orders" — say so and offer a retry (scrollable so
   // pull-to-refresh still works).
-  Widget _error(Strings s, VoidCallback onRetry) => ListView(
+  Widget _error(Strings s, String detail, VoidCallback onRetry) => ListView(
         children: [
           const SizedBox(height: 140),
           const Icon(Icons.wifi_off_rounded, size: 46, color: AppColors.ink300),
@@ -80,6 +97,13 @@ class OrdersScreen extends ConsumerWidget {
           Text(s.error,
               textAlign: TextAlign.center,
               style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: AppColors.ink900)),
+          const SizedBox(height: 6),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 32),
+            child: Text(detail,
+                textAlign: TextAlign.center,
+                style: const TextStyle(fontSize: 12, color: AppColors.ink300)),
+          ),
           const SizedBox(height: 16),
           Center(
             child: OutlinedButton(
