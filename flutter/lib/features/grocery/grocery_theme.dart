@@ -4,7 +4,8 @@ import 'package:flutter_svg/flutter_svg.dart';
 /// The supermarket template's design system, taken from the owner's Figma
 /// file ("Supermarket – Home v3 (Attractive)", Categories, Category, Search):
 ///
-///   * canvas #F6F7F4, white cards with soft green-tinted shadows
+///   * white canvas (the design's #F6F7F4 was dropped at the owner's request),
+///     white cards lifted by soft green-tinted shadows and hairline outlines
 ///   * one dark forest green (#0E3B2E) for buttons, the tab bar and the add
 ///     controls, and a lime (#D4F36A) for the active tab, tags and badges
 ///   * pills everywhere (radius 999), 24/18/20/10 radii on cards and tiles
@@ -14,7 +15,7 @@ import 'package:flutter_svg/flutter_svg.dart';
 /// bleed into each other.
 abstract final class Gr {
   // --- colour -------------------------------------------------------------
-  static const bg = Color(0xFFF6F7F4); // page canvas
+  static const bg = Color(0xFFFFFFFF); // page canvas (white, per the owner)
   static const surface = Color(0xFFFFFFFF); // cards, pills, tiles
   static const surface2 = Color(0xFFEDF0ED); // dividers, inactive rank chips
   static const line = Color(0xFFEDF0ED);
