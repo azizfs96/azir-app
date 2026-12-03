@@ -82,7 +82,7 @@ class _GroceryStorefrontState extends ConsumerState<GroceryStorefront> {
   }
 
   double _dockedHeight(BuildContext context) =>
-      MediaQuery.paddingOf(context).top + 4 + GrSearchPill.height + 10 + 34 + 10;
+      MediaQuery.paddingOf(context).top + 4 + GrSearchPill.fieldHeight + 10 + 34 + 10;
 
   /// Where the bottom edge of the department tiles sits on screen (null until
   /// laid out). The docked tools appear once it has passed the status bar.
@@ -127,7 +127,6 @@ class _GroceryStorefrontState extends ConsumerState<GroceryStorefront> {
                   child: GrSearchPill(
                     hint: s.grocerySearchPlaceholder,
                     onTap: () => context.push('/s/${widget.token}/search'),
-                    onFilter: () => context.push('/s/${widget.token}/categories'),
                   ),
                 ),
                 if (groups.isNotEmpty) ...[
@@ -228,7 +227,6 @@ class _GroceryStorefrontState extends ConsumerState<GroceryStorefront> {
                     GrSearchPill(
                       hint: s.grocerySearchPlaceholder,
                       onTap: () => context.push('/s/${widget.token}/search'),
-                      onFilter: () => context.push('/s/${widget.token}/categories'),
                     ),
                     // The smart shopping list: type the whole list once.
                     const SizedBox(height: 12),

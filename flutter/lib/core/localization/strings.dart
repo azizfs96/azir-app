@@ -344,7 +344,8 @@ class Strings {
   String get groceryGoodMorning => _('صباح الخير 👋', 'Good morning 👋');
   String get groceryGoodEvening => _('مساء الخير 👋', 'Good evening 👋');
   String get groceryWhatToday => _('ماذا تحتاج اليوم؟', 'What do you need today?');
-  String get grocerySearchPlaceholder => _('ابحث عن فواكه، خضار، ألبان...', 'Search fruits, vegetables, dairy...');
+  String get grocerySearchPlaceholder =>
+      _('ناقصك شي؟ خضار، خبز، منظفات.. وأكثر', 'Missing something? Veg, bread, cleaning… and more');
   String get groceryShopByCategory => _('تسوق حسب القسم', 'Shop by category');
   String get groceryTodayOffers => _('عروض اليوم', "Today's offers");
   String get groceryOfferTag => _('عرض اليوم', "Today's deal");

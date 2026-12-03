@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 
 import '../../core/haptics.dart';
 import '../../core/localization/strings.dart';
@@ -20,9 +19,11 @@ import 'grocery_widgets.dart';
 /// "اطلب مرة ثانية" — Figma "Supermarket – Home v3" › Order Again (115:955).
 ///
 ///   ↻ اطلب مرة ثانية                      عرض الكل ›
-///    ( photo )  ( photo )  ( photo )   ← 66pt white circles, 46pt photo,
-///   ⊕          ⊕          ⊕              24pt add badge on the end corner
-///   9.95 ر.س   52.95 ر.س  2.50 ر.س    ← price 12/800, centred
+///   ┌──────┐ ┌──────┐ ┌──────┐
+///   │ photo│ │ photo│ │ photo│   ← 98pt white cards, hairline border,
+///   │⊕     │ │⊕     │ │⊕     │     white 30pt add button on the end corner
+///   └──────┘ └──────┘ └──────┘
+///   9.95 ر.س  52.95 ر.س  2.50 ر.س ← price 14/700
 ///
 /// The products the signed-in customer has ordered before at THIS store, most
 /// recent first, re-read from the live catalogue so the price, photo and
@@ -103,19 +104,19 @@ class GroceryReorderSection extends ConsumerWidget {
                 decoration: BoxDecoration(color: Gr.lime, borderRadius: BorderRadius.circular(10)),
                 child: const Icon(Icons.refresh_rounded, size: 18, color: Gr.onLime),
               ),
-              onSeeAll: () => context.push('/orders'),
+              // The design hides "see all" here (Figma 115:963, 2026-12-03).
             ),
           ),
           const SizedBox(height: 12),
           SizedBox(
-            height: 100,
+            height: 132,
             child: ListView.separated(
               scrollDirection: Axis.horizontal,
               clipBehavior: Clip.none,
               padding: const EdgeInsets.symmetric(horizontal: Gr.pageX),
               itemCount: items.length,
-              separatorBuilder: (_, _) => const SizedBox(width: 14),
-              itemBuilder: (_, i) => _ReorderBubble(token: token, item: items[i]),
+              separatorBuilder: (_, _) => const SizedBox(width: 12),
+              itemBuilder: (_, i) => _ReorderItem(token: token, item: items[i]),
             ),
           ),
         ],
@@ -124,10 +125,11 @@ class GroceryReorderSection extends ConsumerWidget {
   }
 }
 
-/// `Bubble`: a 66pt white circle holding the photo, a 24pt add badge on its
-/// bottom-end corner, and the price underneath (Figma 124:955).
-class _ReorderBubble extends ConsumerWidget {
-  const _ReorderBubble({required this.token, required this.item});
+/// `Reorder Item` (Figma 130:955): a 98pt white card with a hairline border
+/// holding the photo, a white 30pt add button on its bottom-end corner, and
+/// the price underneath.
+class _ReorderItem extends ConsumerWidget {
+  const _ReorderItem({required this.token, required this.item});
 
   final String token;
   final MenuItem item;
@@ -151,48 +153,51 @@ class _ReorderBubble extends ConsumerWidget {
         behavior: HitTestBehavior.opaque,
         child: Column(
           mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            SizedBox(
-              width: 66,
-              height: 66,
+            Container(
+              width: 98,
+              height: 98,
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: const Color(0xFFE5E8E3)),
+              ),
+              clipBehavior: Clip.antiAlias,
               child: Stack(
-                clipBehavior: Clip.none,
                 children: [
-                  Container(
-                    width: 66,
-                    height: 66,
-                    decoration: BoxDecoration(color: Colors.white, shape: BoxShape.circle, boxShadow: Gr.tileShadow),
-                    padding: const EdgeInsets.all(10),
-                    child: ClipOval(
+                  Positioned.fill(
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(9, 7, 9, 11),
                       child: item.image == null
-                          ? const Icon(Icons.shopping_basket_outlined, size: 24, color: Gr.ink3)
+                          ? const Icon(Icons.shopping_basket_outlined, size: 28, color: Gr.ink3)
                           : AppImage(url: logoUrlOf(item.image), fit: BoxFit.contain, placeholderColor: Colors.white),
                     ),
                   ),
                   PositionedDirectional(
-                    end: -2,
-                    top: 44,
+                    end: 5,
+                    top: 61,
                     child: GestureDetector(
                       key: const ValueKey('reorder-add'),
                       onTap: add,
                       child: Container(
-                        width: 24,
-                        height: 24,
+                        width: 30,
+                        height: 30,
                         decoration: BoxDecoration(
-                          color: orderable ? Gr.primary : Gr.ink3,
+                          color: Colors.white,
                           shape: BoxShape.circle,
-                          border: Border.all(color: Colors.white, width: 2),
+                          boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.15), offset: const Offset(0, 2), blurRadius: 8)],
                         ),
                         alignment: Alignment.center,
-                        child: const GrIcon('plus', size: 12, color: Colors.white),
+                        child: GrIcon('plus', size: 16, color: orderable ? Gr.primary : Gr.ink3),
                       ),
                     ),
                   ),
                 ],
               ),
             ),
-            const SizedBox(height: 6),
-            Text(Gr.price(item.price, s.sar), maxLines: 1, style: Gr.text(12, weight: 800, color: Gr.primary)),
+            const SizedBox(height: 8),
+            Text(Gr.price(item.price, s.sar), maxLines: 1, style: Gr.text(14, weight: 700)),
           ],
         ),
       ),

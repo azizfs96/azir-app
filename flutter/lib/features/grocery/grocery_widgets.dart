@@ -238,16 +238,45 @@ class GrChip extends StatelessWidget {
 /// Figma "Search" (home): a 52pt white pill with the search glyph and hint on
 /// the start side and a dark 40pt filter circle on the end side.
 class GrSearchPill extends StatelessWidget {
-  const GrSearchPill({super.key, required this.hint, required this.onTap, required this.onFilter});
+  const GrSearchPill({super.key, required this.hint, required this.onTap, this.onFilter});
 
   final String hint;
   final VoidCallback onTap;
-  final VoidCallback onFilter;
+
+  /// With a filter button: the original pill (categories page). Without:
+  /// the home's revised field (Figma 22:424, 2026-12-03) — a 44pt white
+  /// 14pt-rounded box with a hairline border, the hint at the start and the
+  /// search glyph at the end, no shadow.
+  final VoidCallback? onFilter;
 
   static const height = 52.0;
+  static const fieldHeight = 44.0;
 
   @override
   Widget build(BuildContext context) {
+    if (onFilter == null) {
+      return GestureDetector(
+        onTap: onTap,
+        child: Container(
+          height: fieldHeight,
+          padding: const EdgeInsets.symmetric(horizontal: 18),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: const Color(0xFFE0E3DE)),
+          ),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(hint, maxLines: 1, overflow: TextOverflow.ellipsis, style: Gr.text(14, color: Gr.ink3)),
+              ),
+              const SizedBox(width: 12),
+              const GrIcon('search_dark', size: 24),
+            ],
+          ),
+        ),
+      );
+    }
     return GestureDetector(
       onTap: onTap,
       child: Container(
@@ -269,7 +298,7 @@ class GrSearchPill extends StatelessWidget {
             GestureDetector(
               onTap: () {
                 AppHaptics.tick();
-                onFilter();
+                onFilter!();
               },
               child: Container(
                 width: 40,
