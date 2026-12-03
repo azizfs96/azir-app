@@ -8,7 +8,6 @@ import '../../core/widgets/app_image.dart';
 import '../menu/cart_controller.dart';
 import '../menu/item_sheet.dart';
 import '../stores/data/product_feed.dart';
-import '../stores/data/store_repository.dart';
 import '../stores/domain/menu.dart';
 import '../stores/presentation/store_avatar.dart';
 import 'grocery_theme.dart';
@@ -18,11 +17,10 @@ import 'grocery_theme.dart';
 /// (node 105:900 in the owner's file).
 ///
 ///   ╭──────────────────────────────╮  ← white sheet, 32pt top radius, grabber
-///   │ ⊗  [ soft card · lime glow ] │     176pt image card, discount pill
+///   │ ⊗  [ soft card · lime glow ] │     image card: ≥176pt, grows to fill
 ///   │ 1.4 لتر               [المراعي]│  ← brand pill (end), unit (start)
 ///   │ المراعي عصير برتقال…         │     19 extrabold
 ///   │ [متوفر]        11.50  9.95 ر.س│  ← price row + stock pill
-///   │ [⏱ تجهيز خلال 20 د] [💵 الدفع]│  ← info pills
 ///   │ عرض التفاصيل الكاملة ›        │  ← expands the description
 ///   │ ──────────────────────────── │
 ///   │ منتجات مشابهة        عرض الكل│  ← same category, mini cards
@@ -62,34 +60,117 @@ class _ProductSheet extends ConsumerStatefulWidget {
 }
 
 class _ProductSheetState extends ConsumerState<_ProductSheet> {
+  static const _padTop = 13.0;
+  static const _padBottom = 16.0;
+  static const _imageMin = 176.0; // the design's card height
+  static const _imageMax = 460.0;
+
   int _quantity = 1;
   bool _expanded = false;
 
+  /// The rows under the image, measured so the image can fill the rest.
+  final _rowsKey = GlobalKey();
+  double? _rowsHeight;
+
   MenuItem get item => widget.item;
 
+  void _measureRows() {
+    if (!mounted) return;
+    final height = _rowsKey.currentContext?.size?.height;
+    if (height != null && (_rowsHeight == null || (height - _rowsHeight!).abs() > 0.5)) {
+      setState(() => _rowsHeight = height);
+    }
+  }
+
   void _add() {
-    ref.read(cartProvider.notifier).add(
-          widget.token,
-          CartLine(item: item, selectedOptionIds: const {}, quantity: _quantity),
-        );
+    ref.read(cartProvider.notifier).add(widget.token, CartLine(item: item, selectedOptionIds: const {}, quantity: _quantity));
     AppHaptics.addedToCart();
     Navigator.of(context).pop();
   }
 
   void _addOther(MenuItem other) {
-    ref.read(cartProvider.notifier).add(
-          widget.token,
-          CartLine(item: other, selectedOptionIds: const {}, quantity: 1),
-        );
+    ref.read(cartProvider.notifier).add(widget.token, CartLine(item: other, selectedOptionIds: const {}, quantity: 1));
     AppHaptics.addedToCart();
   }
 
   @override
   Widget build(BuildContext context) {
     final s = Strings.of(context);
-    final prep = ref.watch(storefrontProvider(widget.token)).value?.configuration.defaultPrepMinutes;
     final description = (item.description ?? '').trim();
     final orderable = item.isOrderable;
+
+    // Whatever height the fixed rows leave over goes to the image card (at
+    // least the design's 176pt), so the photo grows instead of leaving a
+    // blank strip under the similar products. Taller content still scrolls.
+    final rows = <Widget>[
+      const SizedBox(height: 14),
+      // Brand pill at the end, the pack size at the start.
+      Row(
+        children: [
+          if (item.brand != null && item.brand!.isNotEmpty)
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+              decoration: BoxDecoration(color: Gr.surface2, borderRadius: BorderRadius.circular(Gr.pill)),
+              child: Text(item.brand!, style: Gr.text(11, weight: 700, color: Gr.primary)),
+            ),
+          const Spacer(),
+          if (item.unit != null && item.unit!.isNotEmpty) Text(item.unit!, style: Gr.text(12, color: Gr.ink3)),
+        ],
+      ),
+      const SizedBox(height: 4),
+      Text(item.name, style: Gr.text(19, weight: 800, height: 1.3)),
+      const SizedBox(height: 10),
+      Row(
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [
+          Text(item.price.toStringAsFixed(2), style: Gr.text(26, weight: 800, color: Gr.primary, height: 1.1)),
+          const SizedBox(width: 3),
+          Padding(
+            padding: const EdgeInsets.only(bottom: 3),
+            child: Text(s.sar, style: Gr.text(12, weight: 700, color: Gr.primary)),
+          ),
+          if (item.hasDiscount && item.compareAtPrice != null) ...[
+            const SizedBox(width: 8),
+            Padding(
+              padding: const EdgeInsets.only(bottom: 4),
+              child: Text(
+                item.compareAtPrice!.toStringAsFixed(2),
+                style: Gr.text(13, color: Gr.ink3, decoration: TextDecoration.lineThrough),
+              ),
+            ),
+          ],
+          const Spacer(),
+          _StockPill(inStock: orderable, s: s),
+        ],
+      ),
+      if (description.isNotEmpty) ...[
+        const SizedBox(height: 14),
+        if (_expanded) ...[Text(description, style: Gr.text(13, color: Gr.ink2, height: 1.7)), const SizedBox(height: 6)],
+        _LinkRow(
+          label: _expanded ? s.groceryHideDetails : s.groceryFullDetails,
+          weight: 700,
+          onTap: () => setState(() => _expanded = !_expanded),
+        ),
+      ],
+      const SizedBox(height: 14),
+      Divider(height: 1, thickness: 1, color: Gr.ink3.withValues(alpha: 0.15)),
+      const SizedBox(height: 14),
+      if (item.categoryId != null)
+        _Similar(
+          token: widget.token,
+          item: item,
+          s: s,
+          onAdd: _addOther,
+          onOpen: (other) {
+            Navigator.of(context).pop();
+            showGroceryProductSheet(context, token: widget.token, item: other);
+          },
+          onSeeAll: () {
+            Navigator.of(context).pop();
+            context.push('/s/${widget.token}/category/${item.categoryId}');
+          },
+        ),
+    ];
 
     return Column(
       children: [
@@ -100,96 +181,28 @@ class _ProductSheetState extends ConsumerState<_ProductSheet> {
           decoration: BoxDecoration(color: Gr.ink3.withValues(alpha: 0.35), borderRadius: BorderRadius.circular(3)),
         ),
         Expanded(
-          child: ListView(
-            padding: const EdgeInsets.fromLTRB(Gr.pageX, 13, Gr.pageX, 24),
-            children: [
-              _ImageCard(item: item, s: s, onClose: () => Navigator.of(context).pop()),
-              const SizedBox(height: 14),
-              // Brand pill at the end, the pack size at the start.
-              Row(
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              // The rows below the image are measured after each frame; the
+              // image card takes whatever the viewport has left (≥ 176).
+              WidgetsBinding.instance.addPostFrameCallback((_) => _measureRows());
+              final spare = constraints.maxHeight - _padTop - _padBottom - (_rowsHeight ?? double.infinity);
+              final imageHeight = spare.isFinite ? spare.clamp(_imageMin, _imageMax).toDouble() : _imageMin;
+              return ListView(
+                padding: const EdgeInsets.fromLTRB(Gr.pageX, _padTop, Gr.pageX, _padBottom),
                 children: [
-                  if (item.brand != null && item.brand!.isNotEmpty)
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
-                      decoration: BoxDecoration(color: Gr.surface2, borderRadius: BorderRadius.circular(Gr.pill)),
-                      child: Text(item.brand!, style: Gr.text(11, weight: 700, color: Gr.primary)),
-                    ),
-                  const Spacer(),
-                  if (item.unit != null && item.unit!.isNotEmpty)
-                    Text(item.unit!, style: Gr.text(12, color: Gr.ink3)),
-                ],
-              ),
-              const SizedBox(height: 4),
-              Text(item.name, style: Gr.text(19, weight: 800, height: 1.3)),
-              const SizedBox(height: 10),
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  Text(item.price.toStringAsFixed(2), style: Gr.text(26, weight: 800, color: Gr.primary, height: 1.1)),
-                  const SizedBox(width: 3),
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 3),
-                    child: Text(s.sar, style: Gr.text(12, weight: 700, color: Gr.primary)),
-                  ),
-                  if (item.hasDiscount && item.compareAtPrice != null) ...[
-                    const SizedBox(width: 8),
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 4),
-                      child: Text(
-                        item.compareAtPrice!.toStringAsFixed(2),
-                        style: Gr.text(13, color: Gr.ink3, decoration: TextDecoration.lineThrough),
-                      ),
-                    ),
-                  ],
-                  const Spacer(),
-                  _StockPill(inStock: orderable, s: s),
-                ],
-              ),
-              const SizedBox(height: 14),
-              Row(
-                children: [
-                  if (prep != null)
-                    Expanded(child: _InfoPill(icon: const GrIcon('clock', size: 16, color: Gr.primary), label: s.groceryPrepWithin(prep))),
-                  if (prep != null) const SizedBox(width: 8),
-                  Expanded(
-                    child: _InfoPill(
-                      icon: const Icon(Icons.payments_outlined, size: 16, color: Gr.primary),
-                      label: s.cashOnDelivery,
+                  AnimatedSize(
+                    duration: const Duration(milliseconds: 180),
+                    alignment: Alignment.topCenter,
+                    child: SizedBox(
+                      height: imageHeight,
+                      child: _ImageCard(item: item, s: s, onClose: () => Navigator.of(context).pop()),
                     ),
                   ),
+                  Column(key: _rowsKey, crossAxisAlignment: CrossAxisAlignment.stretch, children: rows),
                 ],
-              ),
-              if (description.isNotEmpty) ...[
-                const SizedBox(height: 14),
-                if (_expanded) ...[
-                  Text(description, style: Gr.text(13, color: Gr.ink2, height: 1.7)),
-                  const SizedBox(height: 6),
-                ],
-                _LinkRow(
-                  label: _expanded ? s.groceryHideDetails : s.groceryFullDetails,
-                  weight: 700,
-                  onTap: () => setState(() => _expanded = !_expanded),
-                ),
-              ],
-              const SizedBox(height: 14),
-              Divider(height: 1, thickness: 1, color: Gr.ink3.withValues(alpha: 0.15)),
-              const SizedBox(height: 14),
-              if (item.categoryId != null)
-                _Similar(
-                  token: widget.token,
-                  item: item,
-                  s: s,
-                  onAdd: _addOther,
-                  onOpen: (other) {
-                    Navigator.of(context).pop();
-                    showGroceryProductSheet(context, token: widget.token, item: other);
-                  },
-                  onSeeAll: () {
-                    Navigator.of(context).pop();
-                    context.push('/s/${widget.token}/category/${item.categoryId}');
-                  },
-                ),
-            ],
+              );
+            },
           ),
         ),
         _BottomBar(
@@ -216,29 +229,30 @@ class _ImageCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Fills whatever height the sheet gives it (176pt in the design, more
+    // on tall phones); the glow and the photo scale with the card.
     return Container(
-      height: 176,
       decoration: BoxDecoration(color: const Color(0xFFF6F7F4), borderRadius: BorderRadius.circular(24)),
       clipBehavior: Clip.antiAlias,
       child: Stack(
         children: [
           Center(
-            child: Container(
-              width: 220,
-              height: 220,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                gradient: RadialGradient(colors: [Gr.lime.withValues(alpha: 0.55), Gr.lime.withValues(alpha: 0)]),
+            child: FractionallySizedBox(
+              heightFactor: 1.25,
+              child: AspectRatio(
+                aspectRatio: 1,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    gradient: RadialGradient(colors: [Gr.lime.withValues(alpha: 0.55), Gr.lime.withValues(alpha: 0)]),
+                  ),
+                ),
               ),
             ),
           ),
-          Center(
-            child: Container(
-              width: 164,
-              height: 164,
-              decoration: BoxDecoration(
-                boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.12), offset: const Offset(0, 12), blurRadius: 20)],
-              ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(56, 8, 56, 8),
+            child: Center(
               child: item.image == null
                   ? const Icon(Icons.shopping_basket_outlined, size: 64, color: Gr.ink3)
                   : AppImage(
@@ -321,33 +335,13 @@ class _StockPill extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Container(width: 8, height: 8, decoration: BoxDecoration(color: color, shape: BoxShape.circle)),
+          Container(
+            width: 8,
+            height: 8,
+            decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+          ),
           const SizedBox(width: 6),
           Text(inStock ? s.groceryInStock : s.groceryOutOfStock, style: Gr.text(12, weight: 700, color: color)),
-        ],
-      ),
-    );
-  }
-}
-
-/// `Info › Pill`: icon + label on the soft fill, 12pt radius.
-class _InfoPill extends StatelessWidget {
-  const _InfoPill({required this.icon, required this.label});
-
-  final Widget icon;
-  final String label;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-      decoration: BoxDecoration(color: const Color(0xFFF6F7F4), borderRadius: BorderRadius.circular(12)),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          icon,
-          const SizedBox(width: 6),
-          Flexible(child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: Gr.text(11, weight: 600))),
         ],
       ),
     );
@@ -370,7 +364,10 @@ class _LinkRow extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Text(label, style: Gr.text(12, weight: weight, color: Gr.primary)),
+          Text(
+            label,
+            style: Gr.text(12, weight: weight, color: Gr.primary),
+          ),
           const SizedBox(width: 2),
           const GrIcon('arrow_small', size: 12, color: Gr.primary, flipForRtl: true),
         ],
@@ -418,12 +415,19 @@ class _Similar extends ConsumerWidget {
           height: 176,
           child: others.isEmpty
               ? const Center(child: SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)))
-              : ListView.separated(
+              // A Row (not a ListView): the sheet sizes its image card from the
+              // column's intrinsic height, which a viewport cannot report.
+              : SingleChildScrollView(
                   scrollDirection: Axis.horizontal,
                   clipBehavior: Clip.none,
-                  itemCount: others.length,
-                  separatorBuilder: (_, _) => const SizedBox(width: 10),
-                  itemBuilder: (_, i) => _MiniCard(item: others[i], onAdd: () => onAdd(others[i]), onOpen: () => onOpen(others[i])),
+                  child: Row(
+                    children: [
+                      for (var i = 0; i < others.length; i++) ...[
+                        if (i > 0) const SizedBox(width: 10),
+                        _MiniCard(item: others[i], onAdd: () => onAdd(others[i]), onOpen: () => onOpen(others[i])),
+                      ],
+                    ],
+                  ),
                 ),
         ),
       ],
@@ -515,14 +519,14 @@ class _BottomBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     Widget step(IconData icon, VoidCallback? onTap) => GestureDetector(
-          onTap: onTap,
-          child: Container(
-            width: 40,
-            height: 40,
-            decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(12)),
-            child: Icon(icon, size: 18, color: onTap == null ? Gr.ink3 : Gr.ink),
-          ),
-        );
+      onTap: onTap,
+      child: Container(
+        width: 40,
+        height: 40,
+        decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(12)),
+        child: Icon(icon, size: 18, color: onTap == null ? Gr.ink3 : Gr.ink),
+      ),
+    );
 
     return Container(
       decoration: BoxDecoration(
@@ -552,8 +556,15 @@ class _BottomBar extends StatelessWidget {
                         children: [
                           const Icon(Icons.shopping_bag_outlined, size: 20, color: Colors.white),
                           const SizedBox(width: 8),
-                          Text(enabled ? s.addToCart : s.soldOut, style: Gr.text(15, weight: 700, color: Colors.white)),
-                          const Spacer(),
+                          Flexible(
+                            child: Text(
+                              enabled ? s.addToCart : s.soldOut,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: Gr.text(15, weight: 700, color: Colors.white),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
                           Text(Gr.price(total, s.sar), style: Gr.text(15, weight: 800, color: Gr.lime)),
                         ],
                       ),
