@@ -153,10 +153,10 @@ class GrCategoryTile extends StatelessWidget {
             Container(
               width: width,
               height: width,
+              // No shadow on the department tiles (owner's request, 2026-12-03).
               decoration: BoxDecoration(
                 color: Gr.surface,
                 borderRadius: BorderRadius.circular(Gr.rCategoryTile),
-                boxShadow: Gr.tileShadow,
               ),
               clipBehavior: Clip.antiAlias,
               child: GrCategoryPhoto(category: category, glyphSize: 30),
@@ -495,10 +495,10 @@ class GrGroupTile extends StatelessWidget {
             Container(
               width: width,
               height: width,
+              // No shadow on the department tiles (owner's request, 2026-12-03).
               decoration: BoxDecoration(
                 color: Gr.surface,
                 borderRadius: BorderRadius.circular(Gr.rCategoryTile),
-                boxShadow: Gr.tileShadow,
               ),
               clipBehavior: Clip.antiAlias,
               child: group.photo == null
