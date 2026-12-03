@@ -358,6 +358,9 @@ class Strings {
   String get groceryFullDetails => _('عرض التفاصيل الكاملة', 'Show full details');
   String get groceryHideDetails => _('إخفاء التفاصيل', 'Hide details');
   String get grocerySimilarProducts => _('منتجات مشابهة', 'Similar products');
+
+  /// Home: the customer's previously ordered products (Figma "Order Again").
+  String get groceryOrderAgain => _('اطلب مرة ثانية', 'Order again');
   String get groceryDeliverTo => _('التوصيل إلى', 'Deliver to');
   String get groceryChooseLocation => _('حدد موقع التوصيل', 'Set delivery location');
   String groceryCategoriesSummary(int categories, int products) =>

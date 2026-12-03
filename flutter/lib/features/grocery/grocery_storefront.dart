@@ -16,6 +16,7 @@ import '../stores/domain/storefront.dart';
 import '../stores/presentation/store_avatar.dart';
 import 'grocery_nav_bar.dart';
 import 'grocery_product_card.dart';
+import 'grocery_reorder.dart';
 import 'grocery_theme.dart';
 import 'grocery_widgets.dart';
 import 'smart_list_screen.dart';
@@ -266,6 +267,9 @@ class _GroceryStorefrontState extends ConsumerState<GroceryStorefront> {
                     ),
                   ),
                 ],
+                // "اطلب مرة ثانية": the customer's previously ordered products
+                // (renders nothing for guests / first-time customers).
+                SliverToBoxAdapter(child: GroceryReorderSection(token: widget.token)),
                 if (deals.isNotEmpty) ...[
                   sectionGap,
                   SliverPadding(

@@ -83,11 +83,16 @@ class GrCircleButton extends StatelessWidget {
 /// "see all" with a small arrow at the end. [leading] sits beside the title
 /// (the countdown on "today's offers").
 class GrSectionHeader extends StatelessWidget {
-  const GrSectionHeader({super.key, required this.title, this.onSeeAll, this.leading, this.size = 20});
+  const GrSectionHeader({super.key, required this.title, this.onSeeAll, this.leading, this.icon, this.size = 20});
 
   final String title;
   final VoidCallback? onSeeAll;
+
+  /// Shown after the title (the offers countdown).
   final Widget? leading;
+
+  /// Shown before the title, on the start edge (the "order again" badge).
+  final Widget? icon;
   final double size;
 
   @override
@@ -98,6 +103,7 @@ class GrSectionHeader extends StatelessWidget {
         Expanded(
           child: Row(
             children: [
+              if (icon != null) ...[icon!, const SizedBox(width: 8)],
               Flexible(
                 child: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: Gr.text(size, weight: 800)),
               ),
