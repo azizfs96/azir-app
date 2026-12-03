@@ -10,6 +10,7 @@ import '../menu/item_sheet.dart';
 import '../stores/domain/menu.dart';
 import '../stores/presentation/store_avatar.dart';
 import 'category_glyph.dart';
+import 'grocery_product_sheet.dart';
 import 'grocery_theme.dart';
 
 /// Which of the design's two product cards to draw.
@@ -223,7 +224,9 @@ class GroceryProductCard extends ConsumerWidget {
       button: true,
       label: '${item.name}, ${item.price}',
       child: GestureDetector(
-        onTap: item.optionGroups.isNotEmpty ? add : null,
+        // The tile opens the product details sheet; the add control inside
+        // the photo keeps adding straight to the cart.
+        onTap: () => showGroceryProductSheet(context, token: token, item: item),
         behavior: HitTestBehavior.opaque,
         child: sized,
       ),
@@ -264,7 +267,9 @@ class _AddButton extends StatelessWidget {
       color: enabled ? Gr.primary : Gr.surface2,
       borderRadius: BorderRadius.circular(radius),
       child: InkWell(
-        onTap: enabled ? onTap : null,
+        // A disabled control still swallows the tap, so a sold-out "+" does
+        // not fall through to the tile and open the product sheet.
+        onTap: enabled ? onTap : () {},
         borderRadius: BorderRadius.circular(radius),
         child: SizedBox(
           width: 34,

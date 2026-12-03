@@ -349,6 +349,15 @@ class Strings {
   String get groceryTodayOffers => _('عروض اليوم', "Today's offers");
   String get groceryOfferTag => _('عرض اليوم', "Today's deal");
   String get groceryOrderNow => _('اطلب الآن', 'Order now');
+
+  // Product details sheet (Figma "Supermarket – Product Details (Bottom Sheet)").
+  String get groceryInStock => _('متوفر', 'In stock');
+  String get groceryOutOfStock => _('غير متوفر', 'Out of stock');
+  String groceryDiscountTag(int percent) => _('خصم $percent%', '$percent% off');
+  String groceryPrepWithin(int minutes) => _('تجهيز خلال $minutes دقيقة', 'Ready in $minutes min');
+  String get groceryFullDetails => _('عرض التفاصيل الكاملة', 'Show full details');
+  String get groceryHideDetails => _('إخفاء التفاصيل', 'Hide details');
+  String get grocerySimilarProducts => _('منتجات مشابهة', 'Similar products');
   String get groceryDeliverTo => _('التوصيل إلى', 'Deliver to');
   String get groceryChooseLocation => _('حدد موقع التوصيل', 'Set delivery location');
   String groceryCategoriesSummary(int categories, int products) =>
