@@ -474,8 +474,10 @@ class _HeroOffer extends StatelessWidget {
     final line1 = deal != null ? s.groceryPromoUpTo(deal!.percent) : s.groceryPromoFreshTitle;
     final line2 = deal != null ? s.groceryPromoOn(deal!.category.name) : s.groceryHeroHint;
 
+    // 20% lower than the design's 176 (owner's request, 2026-12-03); the copy
+    // inside is scaled with it so it still fits in two lines.
     return Container(
-      height: 176,
+      height: 141,
       decoration: BoxDecoration(borderRadius: BorderRadius.circular(Gr.rHero), boxShadow: Gr.heroShadow),
       clipBehavior: Clip.antiAlias,
       child: Stack(
@@ -498,7 +500,7 @@ class _HeroOffer extends StatelessWidget {
             ),
           ),
           Padding(
-            padding: const EdgeInsetsDirectional.fromSTEB(22, 14, 16, 14),
+            padding: const EdgeInsetsDirectional.fromSTEB(22, 10, 16, 10),
             child: Align(
               alignment: AlignmentDirectional.centerStart,
               child: FractionallySizedBox(
@@ -512,14 +514,14 @@ class _HeroOffer extends StatelessWidget {
                       decoration: BoxDecoration(color: Gr.lime, borderRadius: BorderRadius.circular(Gr.pill)),
                       child: Text(s.groceryOfferTag, style: Gr.text(11, weight: 700, color: Gr.onLime)),
                     ),
-                    const SizedBox(height: 10),
-                    Text(line1, maxLines: 1, overflow: TextOverflow.ellipsis, style: Gr.text(22, weight: 800, color: Colors.white, height: 1.25)),
-                    Text(line2, maxLines: 1, overflow: TextOverflow.ellipsis, style: Gr.text(22, weight: 800, color: Colors.white, height: 1.25)),
-                    const SizedBox(height: 10),
+                    const SizedBox(height: 6),
+                    Text(line1, maxLines: 1, overflow: TextOverflow.ellipsis, style: Gr.text(19, weight: 800, color: Colors.white, height: 1.25)),
+                    Text(line2, maxLines: 1, overflow: TextOverflow.ellipsis, style: Gr.text(19, weight: 800, color: Colors.white, height: 1.25)),
+                    const SizedBox(height: 6),
                     GestureDetector(
                       onTap: onTap,
                       child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 7),
+                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
                         decoration: BoxDecoration(color: Gr.lime, borderRadius: BorderRadius.circular(Gr.pill)),
                         child: Row(
                           mainAxisSize: MainAxisSize.min,
