@@ -17,7 +17,7 @@ import 'grocery_theme.dart';
 /// (node 105:900 in the owner's file).
 ///
 ///   ╭──────────────────────────────╮  ← white sheet, 32pt top radius, grabber
-///   │ ⊗  [ soft card · lime glow ] │     image card: ≥176pt, grows to fill
+///   │ ⊗        [ photo, no card ]  │     the photo alone, grows to fill
 ///   │ 1.4 لتر               [المراعي]│  ← brand pill (end), unit (start)
 ///   │ المراعي عصير برتقال…         │     19 extrabold
 ///   │ [متوفر]        11.50  9.95 ر.س│  ← price row + stock pill
@@ -43,7 +43,7 @@ Future<void> showGroceryProductSheet(BuildContext context, {required String toke
     clipBehavior: Clip.antiAlias,
     shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(32))),
     builder: (_) => FractionallySizedBox(
-      heightFactor: 0.86,
+      heightFactor: 0.92,
       child: _ProductSheet(token: token, item: item),
     ),
   );
@@ -62,8 +62,8 @@ class _ProductSheet extends ConsumerStatefulWidget {
 class _ProductSheetState extends ConsumerState<_ProductSheet> {
   static const _padTop = 13.0;
   static const _padBottom = 16.0;
-  static const _imageMin = 176.0; // the design's card height
-  static const _imageMax = 460.0;
+  static const _imageMin = 220.0;
+  static const _imageMax = 600.0;
 
   int _quantity = 1;
   bool _expanded = false;
@@ -229,37 +229,22 @@ class _ImageCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // Fills whatever height the sheet gives it (176pt in the design, more
-    // on tall phones); the glow and the photo scale with the card.
-    return Container(
-      decoration: BoxDecoration(color: const Color(0xFFF6F7F4), borderRadius: BorderRadius.circular(24)),
-      clipBehavior: Clip.antiAlias,
+    // The photo alone on the white sheet — no card, frame or glow (owner's
+    // request, 2026-12-03) — as large as the height the sheet gives it.
+    return ColoredBox(
+      color: Colors.white,
       child: Stack(
         children: [
-          Center(
-            child: FractionallySizedBox(
-              heightFactor: 1.25,
-              child: AspectRatio(
-                aspectRatio: 1,
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    gradient: RadialGradient(colors: [Gr.lime.withValues(alpha: 0.55), Gr.lime.withValues(alpha: 0)]),
-                  ),
-                ),
-              ),
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(56, 8, 56, 8),
-            child: Center(
+          Positioned.fill(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 4),
               child: item.image == null
-                  ? const Icon(Icons.shopping_basket_outlined, size: 64, color: Gr.ink3)
+                  ? const Icon(Icons.shopping_basket_outlined, size: 72, color: Gr.ink3)
                   : AppImage(
                       url: logoUrlOf(item.image),
                       fit: BoxFit.contain,
                       placeholderColor: Colors.transparent,
-                      error: const Icon(Icons.shopping_basket_outlined, size: 64, color: Gr.ink3),
+                      error: const Icon(Icons.shopping_basket_outlined, size: 72, color: Gr.ink3),
                     ),
             ),
           ),
