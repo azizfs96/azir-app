@@ -20,12 +20,9 @@ import 'grocery_widgets.dart';
 /// "اطلب مرة ثانية" — Figma "Supermarket – Home v3" › Order Again (115:955).
 ///
 ///   ↻ اطلب مرة ثانية                      عرض الكل ›
-///   ┌──────┐ ┌──────┐ ┌──────┐
-///   │ photo│ │ photo│ │ photo│   ← 116pt white cards, 96×84 photo
-///   │ name │ │ name │ │ name │     name 11/700 (2 lines), unit 10 grey
-///   │ unit │ │ unit │ │ unit │
-///   │ 9.95 ⊕│ │ … ⊕ │ │ … ⊕ │   ← price 13/800 + 28pt add
-///   └──────┘ └──────┘ └──────┘
+///    ( photo )  ( photo )  ( photo )   ← 66pt white circles, 46pt photo,
+///   ⊕          ⊕          ⊕              24pt add badge on the end corner
+///   9.95 ر.س   52.95 ر.س  2.50 ر.س    ← price 12/800, centred
 ///
 /// The products the signed-in customer has ordered before at THIS store, most
 /// recent first, re-read from the live catalogue so the price, photo and
@@ -111,14 +108,14 @@ class GroceryReorderSection extends ConsumerWidget {
           ),
           const SizedBox(height: 12),
           SizedBox(
-            height: 190,
+            height: 100,
             child: ListView.separated(
               scrollDirection: Axis.horizontal,
               clipBehavior: Clip.none,
               padding: const EdgeInsets.symmetric(horizontal: Gr.pageX),
               itemCount: items.length,
-              separatorBuilder: (_, _) => const SizedBox(width: 10),
-              itemBuilder: (_, i) => _ReorderCard(token: token, item: items[i]),
+              separatorBuilder: (_, _) => const SizedBox(width: 14),
+              itemBuilder: (_, i) => _ReorderBubble(token: token, item: items[i]),
             ),
           ),
         ],
@@ -127,15 +124,17 @@ class GroceryReorderSection extends ConsumerWidget {
   }
 }
 
-/// `Product Card – Reorder`: 116pt wide, soft shadow, 20pt radius.
-class _ReorderCard extends ConsumerWidget {
-  const _ReorderCard({required this.token, required this.item});
+/// `Bubble`: a 66pt white circle holding the photo, a 24pt add badge on its
+/// bottom-end corner, and the price underneath (Figma 124:955).
+class _ReorderBubble extends ConsumerWidget {
+  const _ReorderBubble({required this.token, required this.item});
 
   final String token;
   final MenuItem item;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final s = Strings.of(context);
     final orderable = item.isOrderable;
 
     void add() {
@@ -149,54 +148,52 @@ class _ReorderCard extends ConsumerWidget {
       label: '${item.name}, ${item.price}',
       child: GestureDetector(
         onTap: () => showGroceryProductSheet(context, token: token, item: item),
-        child: Container(
-          width: 116,
-          padding: const EdgeInsets.all(10),
-          decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(20), boxShadow: Gr.cardShadow),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              ClipRRect(
-                borderRadius: BorderRadius.circular(14),
-                child: SizedBox(
-                  width: 96,
-                  height: 84,
-                  child: item.image == null
-                      ? const Icon(Icons.shopping_basket_outlined, size: 32, color: Gr.ink3)
-                      : AppImage(url: logoUrlOf(item.image), fit: BoxFit.contain, placeholderColor: Colors.white),
-                ),
-              ),
-              const SizedBox(height: 5),
-              SizedBox(
-                height: 30,
-                child: Text(item.name, maxLines: 2, overflow: TextOverflow.ellipsis, style: Gr.text(11, weight: 700, height: 1.35)),
-              ),
-              const SizedBox(height: 3),
-              Text(item.unit ?? ' ', maxLines: 1, overflow: TextOverflow.ellipsis, style: Gr.text(10, color: Gr.ink3)),
-              const Spacer(),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        behavior: HitTestBehavior.opaque,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            SizedBox(
+              width: 66,
+              height: 66,
+              child: Stack(
+                clipBehavior: Clip.none,
                 children: [
-                  Flexible(
-                    child: Text(item.price.toStringAsFixed(2), maxLines: 1, overflow: TextOverflow.ellipsis, style: Gr.text(13, weight: 800, color: Gr.primary)),
+                  Container(
+                    width: 66,
+                    height: 66,
+                    decoration: BoxDecoration(color: Colors.white, shape: BoxShape.circle, boxShadow: Gr.tileShadow),
+                    padding: const EdgeInsets.all(10),
+                    child: ClipOval(
+                      child: item.image == null
+                          ? const Icon(Icons.shopping_basket_outlined, size: 24, color: Gr.ink3)
+                          : AppImage(url: logoUrlOf(item.image), fit: BoxFit.contain, placeholderColor: Colors.white),
+                    ),
                   ),
-                  GestureDetector(
-                    key: const ValueKey('reorder-add'),
-                    onTap: add,
-                    child: Container(
-                      width: 28,
-                      height: 28,
-                      decoration: BoxDecoration(color: orderable ? Gr.primary : Gr.surface2, shape: BoxShape.circle),
-                      alignment: Alignment.center,
-                      child: orderable
-                          ? const GrIcon('plus', size: 15, color: Colors.white)
-                          : const Icon(Icons.add_rounded, size: 16, color: Gr.ink3),
+                  PositionedDirectional(
+                    end: -2,
+                    top: 44,
+                    child: GestureDetector(
+                      key: const ValueKey('reorder-add'),
+                      onTap: add,
+                      child: Container(
+                        width: 24,
+                        height: 24,
+                        decoration: BoxDecoration(
+                          color: orderable ? Gr.primary : Gr.ink3,
+                          shape: BoxShape.circle,
+                          border: Border.all(color: Colors.white, width: 2),
+                        ),
+                        alignment: Alignment.center,
+                        child: const GrIcon('plus', size: 12, color: Colors.white),
+                      ),
                     ),
                   ),
                 ],
               ),
-            ],
-          ),
+            ),
+            const SizedBox(height: 6),
+            Text(Gr.price(item.price, s.sar), maxLines: 1, style: Gr.text(12, weight: 800, color: Gr.primary)),
+          ],
         ),
       ),
     );

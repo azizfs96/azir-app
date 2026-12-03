@@ -78,15 +78,16 @@ void main() {
     );
     expect(tester.takeException(), isNull);
     expect(find.text('اطلب مرة ثانية'), findsOneWidget);
-    expect(find.text('عصير برتقال'), findsOneWidget);
-    expect(find.text('حليب المراعي'), findsOneWidget);
-    expect(find.text('كرواسون'), findsOneWidget);
-    expect(find.text('2 لتر'), findsOneWidget);
+    // Bubbles carry the photo and the price only (the name is the semantics label).
+    expect(find.text('9.95 ر.س'), findsOneWidget, reason: 'juice');
+    expect(find.text('11.50 ر.س'), findsOneWidget, reason: 'milk');
+    expect(find.text('2.50 ر.س'), findsOneWidget, reason: 'croissant');
+    expect(find.bySemanticsLabel(RegExp('عصير برتقال')), findsOneWidget);
 
     // Newest order's products lead: juice (order 2) before croissant (order 1).
-    final juice = tester.getTopLeft(find.text('عصير برتقال')).dx;
-    final croissant = tester.getTopLeft(find.text('كرواسون')).dx;
-    expect(juice, greaterThan(croissant), reason: 'RTL: the first card is on the right');
+    final juice = tester.getTopLeft(find.text('9.95 ر.س')).dx;
+    final croissant = tester.getTopLeft(find.text('2.50 ر.س')).dx;
+    expect(juice, greaterThan(croissant), reason: 'RTL: the first bubble is on the right');
 
     await tester.tap(find.byKey(const ValueKey('reorder-add')).first);
     await tester.pump();
