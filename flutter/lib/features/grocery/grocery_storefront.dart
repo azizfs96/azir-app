@@ -47,6 +47,9 @@ class GroceryStorefront extends ConsumerStatefulWidget {
 }
 
 class _GroceryStorefrontState extends ConsumerState<GroceryStorefront> {
+  /// 17.3% of the design's 1144pt frame — where its top gradient reaches white.
+  static const _topGradientHeight = 198.0;
+
   final _scroll = ScrollController();
   final Map<int, GlobalKey> _sectionKeys = {};
 
@@ -211,6 +214,27 @@ class _GroceryStorefrontState extends ConsumerState<GroceryStorefront> {
       color: Gr.bg,
       child: Stack(
         children: [
+          // The page fill in Figma Home v3 (6:157): a vertical gradient from
+          // grey (#909190) at the very top to white at 17.3% of the frame
+          // (≈198pt), i.e. behind the status bar, top bar and search field.
+          // Fixed to the screen; the content scrolls over it.
+          const Positioned(
+            top: 0,
+            left: 0,
+            right: 0,
+            height: _topGradientHeight,
+            child: IgnorePointer(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [Color(0xFF909190), Gr.bg],
+                  ),
+                ),
+              ),
+            ),
+          ),
           RefreshIndicator(
             color: Gr.primary,
             backgroundColor: Gr.surface,

@@ -95,17 +95,9 @@ class GroceryReorderSection extends ConsumerWidget {
         children: [
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: Gr.pageX),
-            child: GrSectionHeader(
-              title: s.groceryOrderAgain,
-              size: 18,
-              icon: Container(
-                width: 30,
-                height: 30,
-                decoration: BoxDecoration(color: Gr.lime, borderRadius: BorderRadius.circular(10)),
-                child: const Icon(Icons.refresh_rounded, size: 18, color: Gr.onLime),
-              ),
-              // The design hides "see all" here (Figma 115:963, 2026-12-03).
-            ),
+            // The design hides both the lime badge and "see all" here
+            // (Figma 115:958 / 115:963, 2026-12-03): title only.
+            child: GrSectionHeader(title: s.groceryOrderAgain, size: 18),
           ),
           const SizedBox(height: 12),
           SizedBox(
