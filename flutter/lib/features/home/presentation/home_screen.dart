@@ -6,6 +6,7 @@ import '../../../core/haptics.dart';
 import '../../../core/location/location_onboarding.dart';
 import '../../../core/localization/strings.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/widgets/blur_in.dart';
 import '../../menu/order_repository.dart';
 import '../../menu/reorder_action.dart';
 import '../../stores/data/store_repository.dart';
@@ -78,16 +79,16 @@ class HomeScreen extends ConsumerWidget {
                             ),
                           ),
                           _HomeIcon(
-                              icon: Icons.notifications_none_rounded,
-                              onTap: () => context.push('/notifications')),
+                            icon: Icons.notifications_none_rounded,
+                            onTap: () => context.push('/notifications'),
+                          ),
+                          const SizedBox(width: 10),
+                          _HomeIcon(icon: Icons.receipt_long_rounded, onTap: () => context.push('/orders')),
                           const SizedBox(width: 10),
                           _HomeIcon(
-                              icon: Icons.receipt_long_rounded,
-                              onTap: () => context.push('/orders')),
-                          const SizedBox(width: 10),
-                          _HomeIcon(
-                              icon: Icons.person_outline_rounded,
-                              onTap: () => context.push('/profile')),
+                            icon: Icons.person_outline_rounded,
+                            onTap: () => context.push('/profile'),
+                          ),
                         ],
                       ),
                       const SizedBox(height: AppSpacing.lg),
@@ -130,18 +131,27 @@ class HomeScreen extends ConsumerWidget {
                             indent: 88, // clears the icon, App Store-style
                             color: AppColors.ink100,
                           ),
-                          itemBuilder: (context, i) => StoreCard(
-                            store: list[i],
-                            onTap: () => context.push('/s/${list[i].token}'),
-                            onRemove: () async {
-                              await ref.read(myStoresRepositoryProvider).hide(list[i].token);
-                              ref.invalidate(myStoresProvider);
-                              if (context.mounted) {
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  SnackBar(content: Text(s.storeRemoved), behavior: SnackBarBehavior.floating),
-                                );
-                              }
-                            },
+                          // Blur to clear: the rows arrive out of focus and
+                          // settle, each one a beat after the last, so the
+                          // list reads as one screen coming into focus.
+                          itemBuilder: (context, i) => BlurIn(
+                            delay: Duration(milliseconds: (i * 70).clamp(0, 420)),
+                            child: StoreCard(
+                              store: list[i],
+                              onTap: () => context.push('/s/${list[i].token}'),
+                              onRemove: () async {
+                                await ref.read(myStoresRepositoryProvider).hide(list[i].token);
+                                ref.invalidate(myStoresProvider);
+                                if (context.mounted) {
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    SnackBar(
+                                      content: Text(s.storeRemoved),
+                                      behavior: SnackBarBehavior.floating,
+                                    ),
+                                  );
+                                }
+                              },
+                            ),
                           ),
                         ),
                       ),
@@ -194,69 +204,75 @@ class _ReorderShortcut extends ConsumerWidget {
     final names = order.items.map((l) => l.name).toList();
     final itemsLine = names.take(2).join('، ') + (names.length > 2 ? '…' : '');
 
-    return Padding(
-      padding: const EdgeInsets.only(bottom: AppSpacing.lg),
-      child: Material(
-        color: AppColors.ink900,
-        borderRadius: BorderRadius.circular(20),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: () {
-            AppHaptics.tick();
-            reorderAndOpenCart(context, ref, order, s);
-          },
-          child: Padding(
-            padding: const EdgeInsets.all(14),
-            child: Row(
-              children: [
-                Container(
-                  width: 46,
-                  height: 46,
-                  // White on the dark card, not the brand flame: the owner
-                  // asked for the circle and the chevron to read as one quiet
-                  // pair rather than an accent fighting the store's own name.
-                  decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: 0.12),
-                    shape: BoxShape.circle,
-                    border: Border.all(color: Colors.white.withValues(alpha: 0.45)),
+    return BlurIn(
+      child: Padding(
+        padding: const EdgeInsets.only(bottom: AppSpacing.lg),
+        child: Material(
+          color: AppColors.ink900,
+          borderRadius: BorderRadius.circular(20),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: () {
+              AppHaptics.tick();
+              reorderAndOpenCart(context, ref, order, s);
+            },
+            child: Padding(
+              padding: const EdgeInsets.all(14),
+              child: Row(
+                children: [
+                  Container(
+                    width: 46,
+                    height: 46,
+                    // White on the dark card, not the brand flame: the owner
+                    // asked for the circle and the chevron to read as one quiet
+                    // pair rather than an accent fighting the store's own name.
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: 0.12),
+                      shape: BoxShape.circle,
+                      border: Border.all(color: Colors.white.withValues(alpha: 0.45)),
+                    ),
+                    child: const Icon(Icons.refresh_rounded, color: Colors.white, size: 24),
                   ),
-                  child: const Icon(Icons.refresh_rounded, color: Colors.white, size: 24),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        s.reorderLast,
-                        style: TextStyle(
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          s.reorderLast,
+                          style: TextStyle(
                             fontSize: 12,
                             fontWeight: FontWeight.w600,
-                            color: Colors.white.withValues(alpha: 0.6)),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        order.storeName ?? '',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                            fontSize: 15.5, fontWeight: FontWeight.w700, color: Colors.white),
-                      ),
-                      if (itemsLine.isNotEmpty) ...[
+                            color: Colors.white.withValues(alpha: 0.6),
+                          ),
+                        ),
                         const SizedBox(height: 2),
                         Text(
-                          itemsLine,
+                          order.storeName ?? '',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: TextStyle(fontSize: 12.5, color: Colors.white.withValues(alpha: 0.55)),
+                          style: const TextStyle(
+                            fontSize: 15.5,
+                            fontWeight: FontWeight.w700,
+                            color: Colors.white,
+                          ),
                         ),
+                        if (itemsLine.isNotEmpty) ...[
+                          const SizedBox(height: 2),
+                          Text(
+                            itemsLine,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(fontSize: 12.5, color: Colors.white.withValues(alpha: 0.55)),
+                          ),
+                        ],
                       ],
-                    ],
+                    ),
                   ),
-                ),
-                const SizedBox(width: 8),
-                const Icon(Icons.chevron_left_rounded, color: Colors.white),
-              ],
+                  const SizedBox(width: 8),
+                  const Icon(Icons.chevron_left_rounded, color: Colors.white),
+                ],
+              ),
             ),
           ),
         ),
@@ -303,11 +319,7 @@ class _EmptyStores extends StatelessWidget {
           const SizedBox(height: 16),
           Text(
             s.noStoresTitle,
-            style: const TextStyle(
-              fontSize: 16,
-              fontWeight: FontWeight.w600,
-              color: AppColors.ink900,
-            ),
+            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: AppColors.ink900),
           ),
           const SizedBox(height: 8),
           Text(
