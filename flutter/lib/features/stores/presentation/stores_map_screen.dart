@@ -132,6 +132,10 @@ class _StoresMapScreenState extends ConsumerState<StoresMapScreen> with TickerPr
     reverseDuration: const Duration(milliseconds: 300),
   );
 
+  /// Drives the second stage: its parts slide in from the start edge rather
+  /// than simply being there, the way the reference slips its new buttons in.
+  late final AnimationController _stage2 = AnimationController(vsync: this, duration: const Duration(milliseconds: 460));
+
   final _sheetKey = GlobalKey();
 
   /// True once the panel has landed and its second half (the store's top
@@ -154,6 +158,7 @@ class _StoresMapScreenState extends ConsumerState<StoresMapScreen> with TickerPr
     _tapSub?.cancel();
     _expandTimer?.cancel();
     _sheet.dispose();
+    _stage2.dispose();
     super.dispose();
   }
 
@@ -171,9 +176,12 @@ class _StoresMapScreenState extends ConsumerState<StoresMapScreen> with TickerPr
       _sheetStore = store;
       _expanded = false;
     });
+    _stage2.value = 0;
     _expandTimer?.cancel();
     _expandTimer = Timer(_secondStage, () {
-      if (mounted && _sheetStore != null) setState(() => _expanded = true);
+      if (!mounted || _sheetStore == null) return;
+      setState(() => _expanded = true);
+      _stage2.forward(from: 0);
     });
     _sheet.animateTo(1, curve: _sheetCurve);
   }
@@ -187,6 +195,7 @@ class _StoresMapScreenState extends ConsumerState<StoresMapScreen> with TickerPr
         _sheetStore = null;
         _expanded = false;
       });
+      _stage2.value = 0;
     }
   }
 
@@ -724,6 +733,7 @@ class _StoresMapScreenState extends ConsumerState<StoresMapScreen> with TickerPr
                     store: _sheetStore!,
                     s: s,
                     expanded: _expanded,
+                    stage: _stage2,
                     bottomSafe: bottomSafe,
                     onClose: () => _select(null),
                     onEnter: () => _enter(_sheetStore!),
@@ -891,6 +901,7 @@ class _StoreSheet extends StatelessWidget {
     required this.store,
     required this.s,
     required this.expanded,
+    required this.stage,
     required this.bottomSafe,
     required this.onClose,
     required this.onEnter,
@@ -903,6 +914,9 @@ class _StoreSheet extends StatelessWidget {
   /// The second stage: false while the panel is arriving, true once its
   /// top-picks strip has been let in.
   final bool expanded;
+
+  /// Drives the second stage's entrance.
+  final Animation<double> stage;
   final double bottomSafe;
   final VoidCallback onClose;
   final VoidCallback onEnter;
@@ -1039,46 +1053,98 @@ class _StoreSheet extends StatelessWidget {
                         ),
                       ),
                     ),
-                  Padding(
-                    padding: const EdgeInsets.only(top: 14),
-                    child: GestureDetector(
-                      onTap: onEnter,
-                      child: Container(
-                        height: 46,
-                        alignment: Alignment.center,
-                        decoration: BoxDecoration(color: _cardGreen, borderRadius: BorderRadius.circular(14)),
-                        child: Text(s.mapEnterStore, style: Gr.text(14, weight: 700, color: Colors.white)),
+                  // While the panel is compact, entering the store is a full
+                  // button; once the picks arrive it steps back to the link
+                  // beside their heading, which keeps the panel's final height
+                  // exactly what it was before the two stages existed.
+                  if (!(expanded && store.featured.isNotEmpty))
+                    Padding(
+                      padding: const EdgeInsets.only(top: 14),
+                      child: GestureDetector(
+                        onTap: onEnter,
+                        child: Container(
+                          height: 46,
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(color: _cardGreen, borderRadius: BorderRadius.circular(14)),
+                          child: Text(s.mapEnterStore, style: Gr.text(14, weight: 700, color: Colors.white)),
+                        ),
                       ),
-                    ),
-                  ),
-                  // Second stage — the panel grows and the picks fade in.
-                  if (expanded && store.featured.isNotEmpty)
-                    AnimatedOpacity(
-                      opacity: 1,
-                      duration: const Duration(milliseconds: 220),
-                      child: Padding(
-                        padding: const EdgeInsets.only(top: 14),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                    )
+                  else ...[
+                    // Second stage: each part glides in from the start edge.
+                    Padding(
+                      padding: const EdgeInsets.only(top: 14),
+                      child: _SlideIn(
+                        animation: stage,
+                        start: 0,
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
                             Text(s.mapMostOrdered, style: Gr.text(13, weight: 800, color: Colors.white)),
-                            const SizedBox(height: 10),
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: [
-                                for (final p in store.featured.take(4)) _Pick(product: p, s: s, onAdd: () => onAdd(p), onOpen: onEnter),
-                              ],
+                            GestureDetector(
+                              onTap: onEnter,
+                              behavior: HitTestBehavior.opaque,
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  const GrIcon('arrow_small', size: 12, color: _cardGreen, flipForRtl: true),
+                                  const SizedBox(width: 4),
+                                  Text(s.mapEnterStore, style: Gr.text(12, weight: 700, color: _cardGreen)),
+                                ],
+                              ),
                             ),
                           ],
                         ),
                       ),
                     ),
+                    Padding(
+                      padding: const EdgeInsets.only(top: 10),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          for (var i = 0; i < store.featured.take(4).length; i++)
+                            _SlideIn(
+                              animation: stage,
+                              start: 0.1 + i * 0.08,
+                              child: _Pick(product: store.featured[i], s: s, onAdd: () => onAdd(store.featured[i]), onOpen: onEnter),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ],
                 ],
               ),
             ),
           ),
         ),
       ),
+    );
+  }
+}
+
+/// One part of the second stage, arriving from the start edge: a short
+/// horizontal glide rather than appearing in place.
+class _SlideIn extends StatelessWidget {
+  const _SlideIn({required this.animation, required this.start, required this.child});
+
+  final Animation<double> animation;
+  final double start;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final rtl = Directionality.of(context) == TextDirection.rtl;
+    final curved = CurvedAnimation(
+      parent: animation,
+      curve: Interval(start, (start + 0.6).clamp(0.0, 1.0), curve: Curves.easeOutCubic),
+    );
+    return AnimatedBuilder(
+      animation: curved,
+      builder: (context, child) => Opacity(
+        opacity: curved.value,
+        child: Transform.translate(offset: Offset((rtl ? 46 : -46) * (1 - curved.value), 0), child: child),
+      ),
+      child: child,
     );
   }
 }
