@@ -1,3 +1,4 @@
+import 'package:animations/animations.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -9,6 +10,7 @@ import '../../../core/theme/app_theme.dart';
 import '../../menu/order_repository.dart';
 import '../../menu/reorder_action.dart';
 import '../../stores/data/store_repository.dart';
+import '../../stores/presentation/stores_map_screen.dart';
 import '../data/my_stores_repository.dart';
 import 'store_card.dart';
 
@@ -156,13 +158,26 @@ class HomeScreen extends ConsumerWidget {
       floatingActionButton: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          FloatingActionButton(
-            heroTag: 'home-map',
-            onPressed: () => context.push('/map'),
-            backgroundColor: AppColors.ink900,
-            foregroundColor: Colors.white,
-            tooltip: s.mapTitle,
-            child: const Icon(Icons.map_outlined),
+          // Container transform (Material motion): the round button itself
+          // expands into the full-screen map, and collapses back into it.
+          OpenContainer<void>(
+            transitionDuration: const Duration(milliseconds: 480),
+            transitionType: ContainerTransitionType.fade,
+            closedShape: const CircleBorder(),
+            closedColor: AppColors.ink900,
+            closedElevation: 6,
+            openColor: const Color(0xFF29292E),
+            openElevation: 0,
+            closedBuilder: (context, open) => Semantics(
+              button: true,
+              label: s.mapTitle,
+              child: InkWell(
+                onTap: open,
+                customBorder: const CircleBorder(),
+                child: const SizedBox(width: 56, height: 56, child: Icon(Icons.map_outlined, color: Colors.white)),
+              ),
+            ),
+            openBuilder: (context, close) => const StoresMapScreen(),
           ),
           const SizedBox(width: 12),
           FloatingActionButton.extended(
