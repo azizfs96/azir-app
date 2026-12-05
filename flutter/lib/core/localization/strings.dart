@@ -403,6 +403,11 @@ class Strings {
   String get mapFree => _('مجاني', 'Free');
   String get mapMostOrdered => _('الأكثر طلبًا', 'Most ordered');
   String get mapEnterStore => _('دخول المتجر', 'Enter store');
+  String get mapAddToMyStores => _('أضف إلى متاجري', 'Add to My Stores');
+  String get mapInMyStores => _('في متاجري', 'In My Stores');
+  String mapAddedToMyStores(String store) => _('تمت إضافة $store إلى متاجري', '$store added to My Stores');
+  String get mapSignInToAdd => _('سجّل الدخول وسيُضاف المتجر إلى متاجري', 'Sign in and the store will be added to My Stores');
+  String get mapAddFailed => _('تعذّرت إضافة المتجر', 'Could not add the store');
   String mapTypeLabel(String type) => switch (type) {
         'supermarket' => _('سوبرماركت', 'Supermarkets'),
         'restaurant' => _('مطاعم', 'Restaurants'),

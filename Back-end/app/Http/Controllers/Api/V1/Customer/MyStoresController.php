@@ -108,14 +108,15 @@ class MyStoresController extends Controller
     /**
      * POST /me/stores  { "token": "8F72K" }
      *
-     * Called after a scan, and by the "enter store code" fallback when iOS
-     * deferred deep linking misses (ARCHITECTURE.md §8.3).
+     * Called after a scan, by the "enter store code" fallback when iOS
+     * deferred deep linking misses (ARCHITECTURE.md §8.3), and by the "add to
+     * my stores" button on the stores map's store card.
      */
     public function store(Request $request): JsonResponse
     {
         $data = $request->validate([
             'token' => ['required', 'string', 'max:20'],
-            'added_via' => ['sometimes', 'in:qr,deep_link,booking'],
+            'added_via' => ['sometimes', 'in:qr,deep_link,booking,map'],
         ]);
 
         $store = $this->resolver->resolve($data['token']);

@@ -29,6 +29,7 @@ return new class extends Migration
             $table->foreignId('store_id')->constrained('stores')->cascadeOnDelete();
 
             // How this store entered the customer's list. Never 'search'.
+            // Later migrations widen this to 'order' and 'map'.
             $table->enum('added_via', ['qr', 'deep_link', 'booking'])->default('qr');
 
             $table->timestamp('first_added_at')->useCurrent();

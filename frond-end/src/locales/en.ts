@@ -326,7 +326,7 @@ export const en: Translated<typeof ar> = {
     emptyHint: 'Everyone who scans your QR and keeps your store in their list appears here.',
     emptyHintOrders: 'Everyone who scans your QR and keeps your store in their list appears here.',
     joined: 'Joined',
-    via: { qr: 'QR scan', deep_link: 'Link', booking: 'Booking', order: 'Order' },
+    via: { qr: 'QR scan', deep_link: 'Link', booking: 'Booking', order: 'Order', map: 'Map' },
     search: 'Search by name or phone',
   },
 

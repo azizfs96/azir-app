@@ -15,7 +15,7 @@ interface MerchantCustomer {
   phone: string | null
   total_bookings: number
   total_orders: number
-  added_via: 'qr' | 'deep_link' | 'booking' | 'order'
+  added_via: 'qr' | 'deep_link' | 'booking' | 'order' | 'map'
   joined_at: string | null
   completed: number
   no_shows: number

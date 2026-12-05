@@ -9,6 +9,7 @@ import '../../core/theme/app_theme.dart';
 import '../../core/widgets/app_image.dart';
 import '../../core/widgets/inline_error.dart';
 import '../../core/widgets/riyal_price.dart';
+import '../home/data/my_stores_repository.dart';
 import '../stores/data/store_repository.dart';
 import '../stores/domain/storefront.dart';
 import '../stores/presentation/store_avatar.dart';
@@ -1013,6 +1014,10 @@ class _CheckoutBarState extends ConsumerState<_CheckoutBar> {
     // The orders list and the home "reorder" shortcut are cached for the
     // session — refresh them so the new order shows up without a restart.
     invalidateOrderCaches(ref);
+    // Ordering adds the store to My Stores server-side (added_via 'order'),
+    // which is how a store browsed in from the map is acquired. The home list
+    // is cached too, so refresh it or the card appears only after a restart.
+    ref.invalidate(myStoresProvider);
     // The server already returned the full order: hand it to the tracker so it
     // renders at once instead of showing a skeleton while it refetches.
     context.pushReplacement('/orders/${order.id}?placed=1', extra: order);

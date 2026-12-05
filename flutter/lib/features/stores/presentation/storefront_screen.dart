@@ -38,9 +38,13 @@ import 'storefront_states.dart';
 /// never requires a new build (§43).
 /// ============================================================================
 class StorefrontScreen extends ConsumerStatefulWidget {
-  const StorefrontScreen({super.key, required this.token});
+  const StorefrontScreen({super.key, required this.token, this.remember = true});
 
   final String token;
+
+  /// Whether opening this store adds it to My Stores. True for a scan or a
+  /// link; false when the customer is browsing in from the stores map.
+  final bool remember;
 
   @override
   ConsumerState<StorefrontScreen> createState() => _StorefrontScreenState();
@@ -52,7 +56,9 @@ class _StorefrontScreenState extends ConsumerState<StorefrontScreen> {
     super.initState();
     // Opening a store adds it to My Stores (spec §6). Fire-and-forget: the
     // storefront must render whether or not the customer is signed in yet.
-    WidgetsBinding.instance.addPostFrameCallback((_) => _addToMyStores());
+    if (widget.remember) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _addToMyStores());
+    }
   }
 
   Future<void> _addToMyStores() async {

@@ -325,7 +325,7 @@ export const ar = {
     emptyHint: 'كل من يمسح رمز متجرك ويضيفه لقائمته يظهر هنا.',
     emptyHintOrders: 'كل من يمسح رمز متجرك ويضيفه لقائمته يظهر هنا.',
     joined: 'انضم',
-    via: { qr: 'مسح QR', deep_link: 'رابط', booking: 'حجز', order: 'طلب' },
+    via: { qr: 'مسح QR', deep_link: 'رابط', booking: 'حجز', order: 'طلب', map: 'الخريطة' },
     search: 'بحث بالاسم أو الجوال',
   },
 

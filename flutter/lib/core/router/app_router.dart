@@ -77,7 +77,14 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         path: '/s/:token',
         pageBuilder: (context, state) => tabAwarePage(
           state,
-          StorefrontScreen(token: state.pathParameters['token']!),
+          StorefrontScreen(
+            token: state.pathParameters['token']!,
+            // A scan or a link means the customer has this store; the map is
+            // only browsing, so entering from there must not add it (the
+            // owner's rule). Its card has an explicit button, and placing an
+            // order adds it server-side anyway.
+            remember: state.uri.queryParameters['from'] != 'map',
+          ),
         ),
         routes: [
           GoRoute(

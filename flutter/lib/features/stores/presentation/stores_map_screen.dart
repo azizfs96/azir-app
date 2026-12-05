@@ -11,8 +11,11 @@ import '../../../core/config/env.dart';
 import '../../../core/haptics.dart';
 import '../../../core/localization/strings.dart';
 import '../../../core/location/saved_location.dart';
+import '../../../core/network/api_client.dart';
 import '../../../core/widgets/app_image.dart';
+import '../../auth/data/auth_repository.dart';
 import '../../grocery/grocery_theme.dart';
+import '../../home/data/my_stores_repository.dart';
 import '../../menu/cart_controller.dart';
 import '../data/nearby_stores.dart';
 import '../domain/menu.dart';
@@ -521,7 +524,43 @@ class _StoresMapScreenState extends ConsumerState<StoresMapScreen> with TickerPr
     );
   }
 
-  void _enter(NearbyStore store) => context.push('/s/${store.token}');
+  /// `from=map` keeps the storefront from quietly adding the store to My
+  /// Stores: browsing the map is not acquiring a store. The card's own button
+  /// does that, and so does placing an order.
+  void _enter(NearbyStore store) => context.push('/s/${store.token}?from=map');
+
+  /// The card's "add to My Stores" button.
+  Future<void> _save(NearbyStore store) async {
+    final s = Strings.of(context);
+    try {
+      await ref.read(myStoresRepositoryProvider).add(store.token, via: 'map');
+      ref.invalidate(myStoresProvider);
+      AppHaptics.success();
+      _say(s.mapAddedToMyStores(store.name));
+    } catch (_) {
+      // A guest cannot have stores yet: remember this one so the sign-in that
+      // follows saves it, exactly as the storefront does.
+      if (!await ref.read(authRepositoryProvider).isSignedIn()) {
+        await ref.read(tokenStoreProvider).setPendingStore(store.token);
+        _say(s.mapSignInToAdd);
+      } else {
+        _say(s.mapAddFailed);
+      }
+    }
+  }
+
+  void _say(String text) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..clearSnackBars()
+      ..showSnackBar(SnackBar(
+        content: Text(text, style: Gr.text(13, weight: 600, color: Colors.white)),
+        backgroundColor: _cardBg,
+        behavior: SnackBarBehavior.floating,
+        margin: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+        duration: const Duration(seconds: 3),
+      ));
+  }
 
   void _addPick(NearbyStore store, NearbyProduct p) {
     if (!p.inStock) return;
@@ -542,6 +581,7 @@ class _StoresMapScreenState extends ConsumerState<StoresMapScreen> with TickerPr
     final all = nearby.value ?? const <NearbyStore>[];
     final visible = _visible(all);
     final types = {for (final st in all) st.type}.toList();
+    final mine = {for (final st in ref.watch(myStoresProvider).value ?? const <MyStore>[]) st.token};
 
     // Redraw the pins whenever the visible set changes.
     if (!_sameStores(visible, _drawn)) {
@@ -731,6 +771,8 @@ class _StoresMapScreenState extends ConsumerState<StoresMapScreen> with TickerPr
                     store: _sheetStore!,
                     s: s,
                     picks: _picks,
+                    saved: mine.contains(_sheetStore!.token),
+                    onSave: () => _save(_sheetStore!),
                     bottomSafe: bottomSafe,
                     onClose: () => _select(null),
                     onEnter: () => _enter(_sheetStore!),
@@ -898,9 +940,11 @@ class _StoreSheet extends StatelessWidget {
     required this.store,
     required this.s,
     required this.picks,
+    required this.saved,
     required this.bottomSafe,
     required this.onClose,
     required this.onEnter,
+    required this.onSave,
     required this.onAdd,
   });
 
@@ -909,9 +953,13 @@ class _StoreSheet extends StatelessWidget {
 
   /// Drives the top picks' entrance inside the already-finished card.
   final Animation<double> picks;
+
+  /// Whether this store is already in the customer's My Stores list.
+  final bool saved;
   final double bottomSafe;
   final VoidCallback onClose;
   final VoidCallback onEnter;
+  final VoidCallback onSave;
   final ValueChanged<NearbyProduct> onAdd;
 
   @override
@@ -990,14 +1038,40 @@ class _StoreSheet extends StatelessWidget {
                           ],
                         ),
                       ),
-                      const SizedBox(width: 10),
-                      GestureDetector(
-                        onTap: onClose,
-                        child: Container(
-                          width: 34,
-                          height: 34,
-                          decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.12), shape: BoxShape.circle),
-                          child: const Icon(Icons.close_rounded, size: 18, color: Color(0xFFE9EBEF)),
+                      const SizedBox(width: 8),
+                      // Adding the store to the home list is a deliberate tap,
+                      // never a side effect of looking at it.
+                      Semantics(
+                        button: true,
+                        label: saved ? s.mapInMyStores : s.mapAddToMyStores,
+                        child: GestureDetector(
+                          onTap: saved ? null : onSave,
+                          child: Container(
+                            width: 34,
+                            height: 34,
+                            decoration: BoxDecoration(
+                              color: saved ? _cardGreen.withValues(alpha: 0.18) : Colors.white.withValues(alpha: 0.12),
+                              shape: BoxShape.circle,
+                            ),
+                            child: Icon(
+                              saved ? Icons.bookmark_rounded : Icons.bookmark_add_outlined,
+                              size: 18,
+                              color: saved ? _cardGreen : const Color(0xFFE9EBEF),
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Semantics(
+                        button: true,
+                        child: GestureDetector(
+                          onTap: onClose,
+                          child: Container(
+                            width: 34,
+                            height: 34,
+                            decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.12), shape: BoxShape.circle),
+                            child: const Icon(Icons.close_rounded, size: 18, color: Color(0xFFE9EBEF)),
+                          ),
                         ),
                       ),
                     ],
