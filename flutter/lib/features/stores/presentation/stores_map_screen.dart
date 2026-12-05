@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
@@ -8,25 +7,34 @@ import 'package:go_router/go_router.dart';
 import 'package:mapbox_maps_flutter/mapbox_maps_flutter.dart' as mb;
 
 import '../../../core/config/env.dart';
+import '../../../core/haptics.dart';
 import '../../../core/localization/strings.dart';
 import '../../../core/location/saved_location.dart';
+import '../../../core/widgets/app_image.dart';
 import '../../grocery/grocery_theme.dart';
+import '../../menu/cart_controller.dart';
 import '../data/nearby_stores.dart';
+import '../domain/menu.dart';
 import 'store_avatar.dart';
 
 /// ============================================================================
-/// THE NEIGHBOURHOOD STORES MAP — Figma "Supermarket – Stores 3D Map" (142:956)
+/// THE NEIGHBOURHOOD STORES MAP — Figma page "التطبيق الأساسي – الخريطة":
+/// "Main App – Stores 3D Map v2" (149:956) and "Stores List View" (156:955).
 ///
-///   ← [ موقعك الحالي ▾ حي الملقا ]  (3D)      ← dark glass controls
-///   [الكل] [سوبرماركت] [مطاعم] …              ← type chips
-///   ░░░ Mapbox Standard, night preset, pitched ░░░   ← 3D buildings
-///     (م) (س) (ن) … store pins with the initial; the selected one is lit
-///   [24 متجر في حيّك]                 (◎)     ← counter · locate
+///   ← [الكل] [عروض] [مفتوح الآن] [سوبرماركت] …   ← glass chips over a shade
+///   ░░░ Mapbox Standard, night + monochrome, pitched ░░░
+///     ▣ pins: dark square with the initial, "خصم" badge, name pill under it;
+///       the selected one is bigger with a white "name · type • km" pill
+///   [عرض كقائمة]                        (◎)
 ///   ┌──────────────────────────────────────┐
-///   │ [logo] سوق الملقا · سوبرماركت   ♡   │  ← store card
-///   │ [1.2 كم] [توصيل 25 د] [مفتوح حتى 2 ص] │
-///   │ [        تسوق من المتجر          ]   │  → /s/TOKEN
+///   │ ▣ سوق الملقا · سوبرماركت • مفتوح حتى 2 ص  ✕│
+///   │ [الحد الأدنى 30] [رسوم 7] [يوصل خلال 25 د] │
+///   │ الأكثر طلبًا                 ← دخول المتجر │
+///   │ [64] [64] [64] [64]  top picks with +      │
 ///   └──────────────────────────────────────┘
+///
+///   List view: a white sheet "المتاجر في حيّك · N متجر • M مفتوح الآن" with
+///   one row per store and a floating "عرض الخريطة" button.
 ///
 /// Data: GET /stores/nearby around the customer's saved location. Ratings and
 /// favourites from the design are not built (out of scope / no feature).
@@ -37,6 +45,32 @@ class StoresMapScreen extends ConsumerStatefulWidget {
   @override
   ConsumerState<StoresMapScreen> createState() => _StoresMapScreenState();
 }
+
+/// The top-row filter: all, offers, open now, or one business type.
+sealed class _Filter {
+  const _Filter();
+}
+
+class _All extends _Filter {
+  const _All();
+}
+
+class _Offers extends _Filter {
+  const _Offers();
+}
+
+class _OpenNow extends _Filter {
+  const _OpenNow();
+}
+
+class _OfType extends _Filter {
+  const _OfType(this.type);
+  final String type;
+}
+
+const _ink = Color(0xFF201F1F);
+const _grey = Color(0xFF808085);
+const _red = Color(0xFFD92633);
 
 class _StoresMapScreenState extends ConsumerState<StoresMapScreen> {
   // Riyadh, until the customer has confirmed a location.
@@ -52,9 +86,10 @@ class _StoresMapScreenState extends ConsumerState<StoresMapScreen> {
   final Map<String, NearbyStore> _byAnnotation = {};
   final Map<String, Uint8List> _imageCache = {};
 
-  String? _type; // null = all
+  _Filter _filter = const _All();
   NearbyStore? _selected;
   bool _threeD = true;
+  bool _list = false;
   List<NearbyStore> _drawn = const [];
 
   @override
@@ -68,8 +103,12 @@ class _StoresMapScreenState extends ConsumerState<StoresMapScreen> {
   (double, double) _origin(SavedLocation? saved) =>
       saved == null ? (_fallbackLat, _fallbackLng) : (saved.latitude, saved.longitude);
 
-  List<NearbyStore> _visible(List<NearbyStore> all) =>
-      _type == null ? all : all.where((s) => s.type == _type).toList();
+  List<NearbyStore> _visible(List<NearbyStore> all) => switch (_filter) {
+        _All() => all,
+        _Offers() => all.where((s) => s.hasDiscount).toList(),
+        _OpenNow() => all.where((s) => s.isOpen).toList(),
+        _OfType(:final type) => all.where((s) => s.type == type).toList(),
+      };
 
   // --- map -----------------------------------------------------------------
 
@@ -109,67 +148,165 @@ class _StoresMapScreenState extends ConsumerState<StoresMapScreen> {
 
   Future<void> _redraw() async {
     final pins = _pins;
-    if (pins == null) return;
+    if (pins == null || !mounted) return;
+    final s = Strings.of(context);
     await pins.deleteAll();
     _byAnnotation.clear();
     for (final store in _drawn) {
       final selected = store.token == _selected?.token;
-      final image = await _pinImage(store, selected: selected);
+      final image = await _pinImage(store, s, selected: selected);
       final annotation = await pins.create(mb.PointAnnotationOptions(
         geometry: mb.Point(coordinates: mb.Position(store.longitude, store.latitude)),
         image: image,
         iconSize: 1,
-        iconAnchor: mb.IconAnchor.BOTTOM,
-        textField: selected ? store.name : null,
-        // Above the pin image (74pt tall, anchored at its bottom).
-        textAnchor: mb.TextAnchor.BOTTOM,
-        textOffset: selected ? [0, -6.4] : null,
-        textSize: 13,
-        textColor: Colors.white.toARGB32(),
-        textHaloColor: const Color(0xFF0B0F0C).toARGB32(),
-        textHaloWidth: 1.4,
+        // The image is drawn with the ground point at its vertical middle
+        // (pin above, label below), so it is anchored at the centre.
+        iconAnchor: mb.IconAnchor.CENTER,
+        // The design dims every other pin while one is selected.
+        iconOpacity: _selected != null && !selected ? 0.55 : 1,
       ));
       _byAnnotation[annotation.id] = store;
     }
   }
 
-  /// The pin: a 44pt circle in the store's brand colour with its initial and
-  /// a white rim on a short stem; the selected store is 56pt with a lime ring.
-  Future<Uint8List> _pinImage(NearbyStore store, {required bool selected}) async {
-    final key = '${store.token}:$selected';
+  /// The whole pin as one image: the square with the initial (and the "خصم"
+  /// badge), a small stem and ground shadow, then the label pill. The ground
+  /// point sits at the vertical middle of the image.
+  Future<Uint8List> _pinImage(NearbyStore store, Strings s, {required bool selected}) async {
+    final key = '${store.token}:$selected:${store.isOpen}';
     final cached = _imageCache[key];
     if (cached != null) return cached;
 
     final dpr = MediaQuery.devicePixelRatioOf(context);
-    final d = (selected ? 56.0 : 44.0) * dpr; // circle diameter
-    final stem = 10.0 * dpr;
-    final ring = selected ? 4.0 * dpr : 0.0;
-    final w = d + ring * 2;
-    final h = d + ring * 2 + stem;
+    double px(double v) => v * dpr;
+    final outer = px(selected ? 52 : 38);
+    final inner = px(selected ? 46 : 33);
+    final rOuter = px(selected ? 16 : 12);
+    final rInner = px(selected ? 14 : 10);
+
+    // Label lines.
+    final line1 = TextPainter(
+      text: TextSpan(
+        text: store.name,
+        style: TextStyle(
+          fontFamily: Gr.fontFamily,
+          fontSize: px(selected ? 14 : 11),
+          fontWeight: FontWeight.w700,
+          color: selected ? _ink : Colors.white.withValues(alpha: 0.75),
+          height: 1.2,
+        ),
+      ),
+      textDirection: TextDirection.rtl,
+      maxLines: 1,
+      ellipsis: '…',
+    )..layout(maxWidth: px(170));
+    final second = selected
+        ? '${s.mapTypeLabel(store.type)} • ${s.mapKm(store.distanceKm)}'
+        : (!store.isOpen ? (store.opensAt == null ? s.mapClosed : s.mapClosedOpensAt(store.opensAt!)) : null);
+    final line2 = second == null
+        ? null
+        : (TextPainter(
+            text: TextSpan(
+              text: second,
+              style: TextStyle(
+                fontFamily: Gr.fontFamily,
+                fontSize: px(selected ? 11 : 9),
+                fontWeight: FontWeight.w600,
+                color: selected ? const Color(0xFF737378) : const Color(0xFFFF7373),
+                height: 1.2,
+              ),
+            ),
+            textDirection: TextDirection.rtl,
+            maxLines: 1,
+            ellipsis: '…',
+          )..layout(maxWidth: px(170)));
+
+    final padX = px(selected ? 12 : 9);
+    final padY = px(selected ? 5 : 3);
+    final labelW = [line1.width, line2?.width ?? 0].reduce((a, b) => a > b ? a : b) + padX * 2;
+    final labelH = line1.height + (line2?.height ?? 0) + padY * 2 + px(1);
+    final stemH = px(selected ? 8 : 6);
+    final gap = px(4);
+    final badgeOver = px(8); // the badge pokes above the square
+
+    final half = outer + stemH + badgeOver; // pin side (above the ground point)
+    final below = px(3) + gap + labelH + px(6); // shadow + gap + label (+ shadow room)
+    final h = 2 * (half > below ? half : below);
+    final w = [outer + px(16), labelW + px(8), px(60)].reduce((a, b) => a > b ? a : b);
+    final cx = w / 2;
+    final ground = h / 2;
+
     final recorder = ui.PictureRecorder();
     final canvas = Canvas(recorder);
-    final cx = w / 2;
-    final cy = ring + d / 2;
-    final fill = _brand(store.brandColor);
 
-    // stem + ground dot
-    canvas.drawRect(Rect.fromLTWH(cx - 1.2 * dpr, cy + d / 2 - 2, 2.4 * dpr, stem), Paint()..color = Colors.white.withValues(alpha: 0.85));
-    canvas.drawOval(Rect.fromCenter(center: Offset(cx, h - 1.5 * dpr), width: 10 * dpr, height: 3 * dpr),
-        Paint()..color = Colors.white.withValues(alpha: 0.35));
+    // Square (white frame + dark face) and the stem.
+    final top = ground - stemH - outer;
+    final frame = RRect.fromRectAndRadius(Rect.fromLTWH(cx - outer / 2, top, outer, outer), Radius.circular(rOuter));
+    canvas.drawRRect(
+      frame.shift(Offset(0, px(3))),
+      Paint()
+        ..color = Colors.black.withValues(alpha: 0.35)
+        ..maskFilter = ui.MaskFilter.blur(ui.BlurStyle.normal, px(4)),
+    );
     if (selected) {
-      canvas.drawCircle(Offset(cx, cy), d / 2 + ring, Paint()..color = Gr.lime);
+      canvas.drawRRect(
+        frame.inflate(px(2)),
+        Paint()
+          ..color = Colors.white.withValues(alpha: 0.35)
+          ..maskFilter = ui.MaskFilter.blur(ui.BlurStyle.normal, px(6)),
+      );
     }
-    canvas.drawCircle(Offset(cx, cy), d / 2, Paint()..color = Colors.white);
-    canvas.drawCircle(Offset(cx, cy), d / 2 - 3 * dpr, Paint()..color = fill);
+    canvas.drawRRect(frame, Paint()..color = Colors.white);
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(Rect.fromLTWH(cx - inner / 2, top + (outer - inner) / 2, inner, inner), Radius.circular(rInner)),
+      Paint()..color = _ink,
+    );
+    final stem = Path()
+      ..moveTo(cx - px(selected ? 7 : 5), top + outer - px(1))
+      ..lineTo(cx + px(selected ? 7 : 5), top + outer - px(1))
+      ..lineTo(cx, ground)
+      ..close();
+    canvas.drawPath(stem, Paint()..color = Colors.white);
+    canvas.drawOval(
+      Rect.fromCenter(center: Offset(cx, ground + px(1.5)), width: px(selected ? 14 : 8), height: px(selected ? 5 : 3)),
+      Paint()..color = Colors.black.withValues(alpha: 0.45),
+    );
 
-    final text = TextPainter(
+    // Initial.
+    final initial = TextPainter(
       text: TextSpan(
         text: store.initial,
-        style: TextStyle(fontFamily: Gr.fontFamily, fontSize: (selected ? 22 : 18) * dpr, fontWeight: FontWeight.w800, color: Colors.white, height: 1),
+        style: TextStyle(fontFamily: Gr.fontFamily, fontSize: px(selected ? 22 : 16), fontWeight: FontWeight.w800, color: Colors.white, height: 1),
       ),
       textDirection: TextDirection.rtl,
     )..layout();
-    text.paint(canvas, Offset(cx - text.width / 2, cy - text.height / 2));
+    initial.paint(canvas, Offset(cx - initial.width / 2, top + outer / 2 - initial.height / 2));
+
+    // "خصم" badge on the top-end corner (end = left in RTL).
+    if (store.hasDiscount) {
+      final badge = TextPainter(
+        text: TextSpan(text: s.mapOfferBadge, style: TextStyle(fontFamily: Gr.fontFamily, fontSize: px(9), fontWeight: FontWeight.w800, color: _red, height: 1.2)),
+        textDirection: TextDirection.rtl,
+      )..layout();
+      final bw = badge.width + px(10);
+      final bh = badge.height + px(2);
+      final rect = RRect.fromRectAndRadius(Rect.fromLTWH(cx - outer / 2 - px(2), top - badgeOver, bw, bh), Radius.circular(px(7)));
+      canvas.drawRRect(rect.shift(Offset(0, px(2))), Paint()..color = Colors.black.withValues(alpha: 0.25)..maskFilter = ui.MaskFilter.blur(ui.BlurStyle.normal, px(3)));
+      canvas.drawRRect(rect, Paint()..color = Colors.white);
+      canvas.drawRRect(rect, Paint()..color = _ink..style = PaintingStyle.stroke..strokeWidth = px(1.5));
+      badge.paint(canvas, Offset(rect.left + px(5), rect.top + px(1)));
+    }
+
+    // Label pill under the ground point.
+    final labelTop = ground + px(3) + gap;
+    final pill = RRect.fromRectAndRadius(Rect.fromLTWH(cx - labelW / 2, labelTop, labelW, labelH), Radius.circular(px(selected ? 12 : 9)));
+    canvas.drawRRect(pill.shift(Offset(0, px(3))), Paint()..color = Colors.black.withValues(alpha: 0.4)..maskFilter = ui.MaskFilter.blur(ui.BlurStyle.normal, px(4)));
+    canvas.drawRRect(pill, Paint()..color = selected ? Colors.white : const Color(0xFF141417).withValues(alpha: 0.7));
+    if (!selected) {
+      canvas.drawRRect(pill, Paint()..color = Colors.white.withValues(alpha: 0.1)..style = PaintingStyle.stroke..strokeWidth = px(1));
+    }
+    line1.paint(canvas, Offset(cx - line1.width / 2, labelTop + padY));
+    line2?.paint(canvas, Offset(cx - line2.width / 2, labelTop + padY + line1.height));
 
     final image = await recorder.endRecording().toImage(w.ceil(), h.ceil());
     final bytes = (await image.toByteData(format: ui.ImageByteFormat.png))!.buffer.asUint8List();
@@ -177,19 +314,12 @@ class _StoresMapScreenState extends ConsumerState<StoresMapScreen> {
     return bytes;
   }
 
-  static Color _brand(String? hex) {
-    final h = hex?.replaceFirst('#', '');
-    if (h == null || (h.length != 6 && h.length != 8)) return Gr.primary;
-    final v = int.tryParse(h.length == 6 ? 'FF$h' : h, radix: 16);
-    return v == null ? Gr.primary : Color(v);
-  }
-
   Future<void> _select(NearbyStore? store) async {
     setState(() => _selected = store);
     await _redraw();
     if (store != null) {
       await _map?.flyTo(
-        mb.CameraOptions(center: mb.Point(coordinates: mb.Position(store.longitude, store.latitude)), zoom: 16.2),
+        mb.CameraOptions(center: mb.Point(coordinates: mb.Position(store.longitude, store.latitude)), zoom: 16.4),
         mb.MapAnimationOptions(duration: 650),
       );
     }
@@ -206,6 +336,16 @@ class _StoresMapScreenState extends ConsumerState<StoresMapScreen> {
       mb.CameraOptions(center: mb.Point(coordinates: mb.Position(lng, lat)), zoom: _zoom, pitch: _threeD ? _pitch3d : 0),
       mb.MapAnimationOptions(duration: 650),
     );
+  }
+
+  void _enter(NearbyStore store) => context.push('/s/${store.token}');
+
+  void _addPick(NearbyStore store, NearbyProduct p) {
+    if (!p.inStock) return;
+    // A minimal product row; the server reprices and revalidates at checkout.
+    final item = MenuItem(id: p.id, name: p.name, price: p.price, image: p.image);
+    ref.read(cartProvider.notifier).add(store.token, CartLine(item: item, selectedOptionIds: const {}, quantity: 1));
+    AppHaptics.addedToCart();
   }
 
   // --- ui ------------------------------------------------------------------
@@ -228,9 +368,10 @@ class _StoresMapScreenState extends ConsumerState<StoresMapScreen> {
     }
 
     final top = MediaQuery.paddingOf(context).top;
+    final bottomSafe = MediaQuery.paddingOf(context).bottom;
 
     return Scaffold(
-      backgroundColor: const Color(0xFF14181C),
+      backgroundColor: const Color(0xFF29292E),
       body: Stack(
         children: [
           Positioned.fill(
@@ -248,87 +389,81 @@ class _StoresMapScreenState extends ConsumerState<StoresMapScreen> {
                     onStyleLoadedListener: _onStyleLoaded,
                   ),
           ),
-          // Top: back · location chip · 3D toggle.
+          // The design's top shade.
           Positioned(
-            top: top + 8,
-            left: Gr.pageX,
-            right: Gr.pageX,
-            child: Row(
-              children: [
-                _Glass(
-                  onTap: () => context.canPop() ? context.pop() : context.go('/'),
-                  child: const SizedBox(width: 44, height: 44, child: GrIcon('back', size: 20, color: Colors.white, flipForRtl: true)),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: _Glass(
-                    onTap: () => context.push('/location/pick'),
-                    child: Container(
-                      height: 50,
-                      padding: const EdgeInsets.symmetric(horizontal: 14),
-                      child: Row(
-                        children: [
-                          Container(width: 8, height: 8, decoration: const BoxDecoration(color: Gr.lime, shape: BoxShape.circle)),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Column(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(saved == null ? s.mapPickLocation : s.mapYourLocation,
-                                    style: Gr.text(10, color: Colors.white.withValues(alpha: 0.7), height: 1.2)),
-                                Text(
-                                  saved?.addressText.trim().isNotEmpty == true ? saved!.addressText : s.mapTitle,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: Gr.text(13, weight: 700, color: Colors.white, height: 1.3),
-                                ),
-                              ],
-                            ),
-                          ),
-                          const GrIcon('chevron_down', size: 14, color: Colors.white),
-                        ],
-                      ),
-                    ),
+            top: 0,
+            left: 0,
+            right: 0,
+            height: 150,
+            child: IgnorePointer(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [const Color(0xFF1A1A1C).withValues(alpha: 0.85), const Color(0xFF1A1A1C).withValues(alpha: 0)],
                   ),
-                ),
-                const SizedBox(width: 10),
-                _Glass(
-                  onTap: _toggle3d,
-                  child: SizedBox(
-                    width: 44,
-                    height: 44,
-                    child: Center(child: Text(_threeD ? s.mapToggle2d : s.mapToggle3d, style: Gr.text(12, weight: 800, color: Colors.white))),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          // Type chips.
-          if (types.length > 1)
-            Positioned(
-              top: top + 70,
-              left: 0,
-              right: 0,
-              child: SizedBox(
-                height: 36,
-                child: ListView(
-                  scrollDirection: Axis.horizontal,
-                  padding: const EdgeInsets.symmetric(horizontal: Gr.pageX),
-                  children: [
-                    _Chip(label: s.mapAll, selected: _type == null, onTap: () => setState(() => _type = null)),
-                    for (final t in types) ...[
-                      const SizedBox(width: 8),
-                      _Chip(label: s.mapTypeLabel(t), selected: _type == t, onTap: () => setState(() => _type = t)),
-                    ],
-                  ],
                 ),
               ),
             ),
+          ),
+          // Top: back · filter chips · 3D toggle.
+          Positioned(
+            top: top + 6,
+            left: 0,
+            right: 0,
+            child: SizedBox(
+              height: 40,
+              child: Row(
+                children: [
+                  const SizedBox(width: Gr.pageX),
+                  _Glass(
+                    onTap: () => context.canPop() ? context.pop() : context.go('/'),
+                    child: const SizedBox(width: 40, height: 40, child: GrIcon('back', size: 18, color: Colors.white, flipForRtl: true)),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: ListView(
+                      scrollDirection: Axis.horizontal,
+                      padding: EdgeInsetsDirectional.zero,
+                      children: [
+                        _Chip(label: s.mapAll, selected: _filter is _All, onTap: () => setState(() => _filter = const _All())),
+                        const SizedBox(width: 8),
+                        _Chip(label: s.mapFilterOffers, selected: _filter is _Offers, onTap: () => setState(() => _filter = const _Offers())),
+                        const SizedBox(width: 8),
+                        _Chip(label: s.mapFilterOpenNow, selected: _filter is _OpenNow, onTap: () => setState(() => _filter = const _OpenNow())),
+                        for (final t in types) ...[
+                          const SizedBox(width: 8),
+                          _Chip(
+                            label: s.mapTypeLabel(t),
+                            selected: _filter is _OfType && (_filter as _OfType).type == t,
+                            onTap: () => setState(() => _filter = _OfType(t)),
+                          ),
+                        ],
+                        const SizedBox(width: 8),
+                      ],
+                    ),
+                  ),
+                  if (!_list) ...[
+                    _Glass(
+                      onTap: _toggle3d,
+                      child: SizedBox(
+                        width: 40,
+                        height: 40,
+                        child: Center(child: Text(_threeD ? s.mapToggle2d : s.mapToggle3d, style: Gr.text(12, weight: 800, color: Colors.white))),
+                      ),
+                    ),
+                    const SizedBox(width: Gr.pageX),
+                  ] else
+                    const SizedBox(width: Gr.pageX),
+                ],
+              ),
+            ),
+          ),
           // Status pill (loading / empty / error).
-          if (nearby.isLoading || nearby.hasError || (nearby.hasValue && all.isEmpty))
+          if (!_list && (nearby.isLoading || nearby.hasError || (nearby.hasValue && visible.isEmpty)))
             Positioned(
-              top: top + 118,
+              top: top + 60,
               left: 0,
               right: 0,
               child: Center(
@@ -337,46 +472,96 @@ class _StoresMapScreenState extends ConsumerState<StoresMapScreen> {
                   child: Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
                     child: nearby.isLoading
-                        ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: Gr.lime))
+                        ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
                         : Text(nearby.hasError ? '${s.mapLoadFailed} · ${s.retry}' : s.mapNoStores,
                             style: Gr.text(12, weight: 600, color: Colors.white)),
                   ),
                 ),
               ),
             ),
-          // Bottom: counter (end) · locate (start) · selected store card.
-          Positioned(
-            left: Gr.pageX,
-            right: Gr.pageX,
-            // Above the Mapbox logo/attribution, which must stay visible.
-            bottom: MediaQuery.paddingOf(context).bottom + 44,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Row(
-                  children: [
-                    _Glass(
-                      onTap: () => _recenter(saved),
-                      child: const SizedBox(width: 44, height: 44, child: Icon(Icons.near_me_outlined, size: 20, color: Colors.white)),
-                    ),
-                    const Spacer(),
-                    if (all.isNotEmpty)
+          // Map mode: list button (end) · locate (start) · the store card.
+          if (!_list)
+            Positioned(
+              left: Gr.pageX,
+              right: Gr.pageX,
+              // Above the Mapbox logo/attribution, which must stay visible.
+              bottom: bottomSafe + 44,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
                       _Glass(
+                        onTap: () => _recenter(saved),
+                        child: const SizedBox(width: 46, height: 46, child: Icon(Icons.near_me_outlined, size: 20, color: Colors.white)),
+                      ),
+                      const Spacer(),
+                      _Glass(
+                        solid: true,
+                        onTap: () => setState(() => _list = true),
                         child: Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                          child: Text(s.mapStoresNearYou(visible.length), style: Gr.text(12, weight: 700, color: Colors.white)),
+                          padding: const EdgeInsetsDirectional.fromSTEB(14, 9, 12, 9),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(s.mapListView, style: Gr.text(13, weight: 700, color: Colors.white)),
+                              const SizedBox(width: 6),
+                              const Icon(Icons.format_list_bulleted_rounded, size: 16, color: Colors.white),
+                            ],
+                          ),
                         ),
                       ),
+                    ],
+                  ),
+                  if (_selected != null) ...[
+                    const SizedBox(height: 12),
+                    _StoreCard(
+                      store: _selected!,
+                      s: s,
+                      onClose: () => _select(null),
+                      onEnter: () => _enter(_selected!),
+                      onAdd: (p) => _addPick(_selected!, p),
+                    ),
                   ],
-                ),
-                if (_selected != null) ...[
-                  const SizedBox(height: 12),
-                  _StoreCard(store: _selected!, s: s, onClose: () => _select(null), onShop: () => context.push('/s/${_selected!.token}')),
                 ],
-              ],
+              ),
             ),
-          ),
+          // List mode: the stores sheet + "show map".
+          if (_list) ...[
+            _StoresSheet(
+              stores: visible,
+              openCount: visible.where((x) => x.isOpen).length,
+              s: s,
+              onTap: (store) {
+                setState(() => _list = false);
+                _select(store);
+              },
+              onEnter: _enter,
+            ),
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: bottomSafe + 16,
+              child: Center(
+                child: _Glass(
+                  solid: true,
+                  onTap: () => setState(() => _list = false),
+                  child: Padding(
+                    padding: const EdgeInsetsDirectional.fromSTEB(18, 12, 16, 12),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(s.mapMapView, style: Gr.text(14, weight: 700, color: Colors.white)),
+                        const SizedBox(width: 8),
+                        const Icon(Icons.map_outlined, size: 16, color: Colors.white),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
         ],
       ),
     );
@@ -391,12 +576,14 @@ class _StoresMapScreenState extends ConsumerState<StoresMapScreen> {
   }
 }
 
-/// A dark translucent rounded control, as the design draws every overlay.
+/// A dark translucent rounded control (the design's glass), or the solid
+/// dark pill used for the list/map buttons.
 class _Glass extends StatelessWidget {
-  const _Glass({required this.child, this.onTap});
+  const _Glass({required this.child, this.onTap, this.solid = false});
 
   final Widget child;
   final VoidCallback? onTap;
+  final bool solid;
 
   @override
   Widget build(BuildContext context) {
@@ -404,9 +591,10 @@ class _Glass extends StatelessWidget {
       onTap: onTap,
       child: Container(
         decoration: BoxDecoration(
-          color: const Color(0xFF1E232A).withValues(alpha: 0.86),
+          color: solid ? _ink.withValues(alpha: 0.95) : const Color(0xFF141414).withValues(alpha: 0.55),
           borderRadius: BorderRadius.circular(Gr.pill),
-          border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
+          border: Border.all(color: Colors.white.withValues(alpha: solid ? 0.1 : 0.12)),
+          boxShadow: solid ? [BoxShadow(color: Colors.black.withValues(alpha: 0.45), offset: const Offset(0, 4), blurRadius: 12)] : null,
         ),
         clipBehavior: Clip.antiAlias,
         child: child,
@@ -427,14 +615,14 @@ class _Chip extends StatelessWidget {
     return GestureDetector(
       onTap: onTap,
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 16),
+        padding: const EdgeInsets.symmetric(horizontal: 14),
         alignment: Alignment.center,
         decoration: BoxDecoration(
-          color: selected ? Colors.white : const Color(0xFF1E232A).withValues(alpha: 0.86),
-          borderRadius: BorderRadius.circular(Gr.pill),
-          border: Border.all(color: Colors.white.withValues(alpha: selected ? 0 : 0.08)),
+          color: selected ? const Color(0xFFF2F2F2) : const Color(0xFF141414).withValues(alpha: 0.55),
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(color: Colors.white.withValues(alpha: selected ? 0 : 0.12)),
         ),
-        child: Text(label, style: Gr.text(13, weight: 700, color: selected ? Gr.ink : Colors.white)),
+        child: Text(label, style: Gr.text(13, weight: selected ? 700 : 600, color: selected ? Colors.black : Colors.white)),
       ),
     );
   }
@@ -450,79 +638,361 @@ class _Notice extends StatelessWidget {
       Center(child: Text(text, style: Gr.text(13, color: Colors.white.withValues(alpha: 0.7))));
 }
 
-/// The selected store's card (Figma: logo, name, type, chips, CTA).
+/// The store's mark: its logo when it has one, else the design's dark square
+/// with the initial.
+class _Mark extends StatelessWidget {
+  const _Mark({required this.store, required this.size, required this.radius});
+
+  final NearbyStore store;
+  final double size;
+  final double radius;
+
+
+  @override
+  Widget build(BuildContext context) {
+    if (store.logo != null) {
+      return StoreAvatar(name: store.name, logoPath: store.logo, brandColor: store.brandColor, size: size);
+    }
+    return Container(
+      width: size,
+      height: size,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(color: _ink, borderRadius: BorderRadius.circular(radius)),
+      child: Text(store.initial, style: Gr.text(size * 0.5, weight: 800, color: Colors.white, height: 1)),
+    );
+  }
+}
+
+/// The selected store's card (Figma 158:955).
 class _StoreCard extends StatelessWidget {
-  const _StoreCard({required this.store, required this.s, required this.onClose, required this.onShop});
+  const _StoreCard({required this.store, required this.s, required this.onClose, required this.onEnter, required this.onAdd});
 
   final NearbyStore store;
   final Strings s;
   final VoidCallback onClose;
-  final VoidCallback onShop;
+  final VoidCallback onEnter;
+  final ValueChanged<NearbyProduct> onAdd;
 
   @override
   Widget build(BuildContext context) {
-    final chips = <String>[
-      s.mapKm(store.distanceKm),
-      if (store.prepMinutes != null) s.mapDeliveryMinutes(store.prepMinutes!),
-      if (store.isOpen && store.closesAt != null) s.mapOpenUntil(store.closesAt!) else if (store.isOpen) s.mapOpenNow else s.mapClosedNow,
+    final status = store.isOpen
+        ? (store.closesAt == null ? s.mapOpenNow : s.mapOpenUntil(store.closesAt!))
+        : (store.opensAt == null ? s.mapClosed : s.mapClosedOpensAt(store.opensAt!));
+    final info = <(String, String)>[
+      if (store.minOrder != null && store.minOrder! > 0) (Gr.price(store.minOrder!, s.sar), s.mapMinOrderLabel),
+      if (store.deliveryFee != null) (store.deliveryFee! <= 0 ? s.mapFree : Gr.price(store.deliveryFee!, s.sar), s.mapDeliveryFeeLabel),
+      if (store.prepMinutes != null) (s.mapMinutesShort(store.prepMinutes!), s.mapEtaLabel),
     ];
+
     return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(24), boxShadow: Gr.heroShadow),
+      padding: const EdgeInsets.fromLTRB(14, 8, 14, 12),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(22),
+        boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.35), offset: const Offset(0, 10), blurRadius: 15)],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Center(child: Container(width: 36, height: 4, decoration: BoxDecoration(color: const Color(0xFFD9D9D9), borderRadius: BorderRadius.circular(2)))),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              _Mark(store: store, size: 44, radius: 13),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(store.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: Gr.text(16, weight: 800, color: Colors.black, height: 1.3)),
+                    Text('${s.mapTypeLabel(store.type)} • $status',
+                        maxLines: 1, overflow: TextOverflow.ellipsis, style: Gr.text(11, color: store.isOpen ? _grey : _red, height: 1.3)),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 10),
+              GestureDetector(
+                onTap: onClose,
+                child: Container(
+                  width: 34,
+                  height: 34,
+                  decoration: const BoxDecoration(color: Color(0xFFF2F2F2), shape: BoxShape.circle),
+                  child: const Icon(Icons.close_rounded, size: 18, color: Colors.black),
+                ),
+              ),
+            ],
+          ),
+          if (info.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            Container(
+              padding: const EdgeInsets.symmetric(vertical: 6),
+              decoration: BoxDecoration(color: const Color(0xFFF5F5F5), borderRadius: BorderRadius.circular(12)),
+              child: Row(
+                children: [
+                  for (var i = 0; i < info.length; i++) ...[
+                    if (i > 0) Container(width: 1, height: 16, color: const Color(0xFFD9D9D9)),
+                    Expanded(
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Text(info[i].$1, style: Gr.text(12, weight: 800, color: Colors.black)),
+                          const SizedBox(width: 4),
+                          Flexible(child: Text(info[i].$2, maxLines: 1, overflow: TextOverflow.ellipsis, style: Gr.text(10, weight: 600, color: _grey))),
+                        ],
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ],
+          const SizedBox(height: 10),
+          if (store.featured.isNotEmpty) ...[
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(s.mapMostOrdered, style: Gr.text(13, weight: 800, color: Colors.black)),
+                GestureDetector(
+                  onTap: onEnter,
+                  behavior: HitTestBehavior.opaque,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const GrIcon('arrow_small', size: 12, color: Colors.black, flipForRtl: true),
+                      const SizedBox(width: 4),
+                      Text(s.mapEnterStore, style: Gr.text(12, weight: 700, color: Colors.black)),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                for (final p in store.featured.take(4))
+                  _Pick(product: p, s: s, onAdd: () => onAdd(p), onOpen: onEnter),
+              ],
+            ),
+          ] else
+            GestureDetector(
+              onTap: onEnter,
+              child: Container(
+                height: 48,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(color: _ink, borderRadius: BorderRadius.circular(16)),
+                child: Text(s.mapEnterStore, style: Gr.text(14, weight: 700, color: Colors.white)),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// `Product – …` on the card: a 64pt bordered tile with the photo, a small
+/// "+" on the bottom-end corner and the price underneath.
+class _Pick extends StatelessWidget {
+  const _Pick({required this.product, required this.s, required this.onAdd, required this.onOpen});
+
+  final NearbyProduct product;
+  final Strings s;
+  final VoidCallback onAdd;
+  final VoidCallback onOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: onOpen,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
+          Container(
+            width: 64,
+            height: 64,
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: const Color(0xFFE6E6E6)),
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: Stack(
+              children: [
+                Positioned.fill(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(6, 4, 6, 10),
+                    child: product.image == null
+                        ? const Icon(Icons.shopping_basket_outlined, size: 22, color: Gr.ink3)
+                        : AppImage(url: logoUrlOf(product.image), fit: BoxFit.contain, placeholderColor: Colors.white),
+                  ),
+                ),
+                PositionedDirectional(
+                  end: 3,
+                  bottom: 3,
+                  child: GestureDetector(
+                    onTap: onAdd,
+                    child: Container(
+                      width: 22,
+                      height: 22,
+                      decoration: BoxDecoration(
+                        color: product.inStock ? _ink : Gr.ink3,
+                        shape: BoxShape.circle,
+                        boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.25), offset: const Offset(0, 2), blurRadius: 4)],
+                      ),
+                      child: const Icon(Icons.add_rounded, size: 14, color: Colors.white),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 2),
+          Text(Gr.price(product.price, s.sar), style: Gr.text(11, weight: 800, color: Colors.black)),
+        ],
+      ),
+    );
+  }
+}
+
+/// The list view (Figma 156:1087): a white sheet over the map.
+class _StoresSheet extends StatelessWidget {
+  const _StoresSheet({required this.stores, required this.openCount, required this.s, required this.onTap, required this.onEnter});
+
+  final List<NearbyStore> stores;
+  final int openCount;
+  final Strings s;
+  final ValueChanged<NearbyStore> onTap;
+  final ValueChanged<NearbyStore> onEnter;
+
+  @override
+  Widget build(BuildContext context) {
+    return DraggableScrollableSheet(
+      initialChildSize: 0.72,
+      minChildSize: 0.4,
+      maxChildSize: 0.92,
+      builder: (context, controller) => Container(
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+          boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.35), offset: const Offset(0, -6), blurRadius: 30)],
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: ListView(
+          controller: controller,
+          padding: const EdgeInsets.fromLTRB(16, 10, 16, 96),
+          children: [
+            Center(child: Container(width: 40, height: 5, decoration: BoxDecoration(color: const Color(0xFFD9D9D9), borderRadius: BorderRadius.circular(3)))),
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(s.mapStoresInYourArea, style: Gr.text(20, weight: 800, color: Colors.black, height: 1.1)),
+                      const SizedBox(height: 2),
+                      Text(s.mapStoresOpenSummary(stores.length, openCount), style: Gr.text(12, weight: 600, color: _grey)),
+                    ],
+                  ),
+                ),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                  decoration: BoxDecoration(color: const Color(0xFFF2F2F2), borderRadius: BorderRadius.circular(16)),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(s.mapSortNearest, style: Gr.text(13, weight: 700, color: Colors.black)),
+                      const SizedBox(width: 4),
+                      const Icon(Icons.keyboard_arrow_down_rounded, size: 16, color: Colors.black),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 4),
+            if (stores.isEmpty)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 40),
+                child: Center(child: Text(s.mapNoStores, style: Gr.text(13, color: _grey))),
+              ),
+            for (var i = 0; i < stores.length; i++)
+              _Row(store: stores[i], s: s, last: i == stores.length - 1, onTap: () => onTap(stores[i]), onEnter: () => onEnter(stores[i])),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _Row extends StatelessWidget {
+  const _Row({required this.store, required this.s, required this.last, required this.onTap, required this.onEnter});
+
+  final NearbyStore store;
+  final Strings s;
+  final bool last;
+  final VoidCallback onTap;
+  final VoidCallback onEnter;
+
+  @override
+  Widget build(BuildContext context) {
+    final meta = [
+      s.mapTypeLabel(store.type),
+      s.mapKm(store.distanceKm),
+      if (!store.isOpen && store.opensAt != null) s.mapOpensAt(store.opensAt!),
+    ].join(' • ');
+    return Opacity(
+      opacity: store.isOpen ? 1 : 0.55,
+      child: GestureDetector(
+        onTap: onTap,
+        onLongPress: onEnter,
+        behavior: HitTestBehavior.opaque,
+        child: Container(
+          padding: const EdgeInsets.symmetric(vertical: 10),
+          decoration: BoxDecoration(border: last ? null : const Border(bottom: BorderSide(color: Color(0xFFEBEBEB)))),
+          child: Row(
             children: [
-              StoreAvatar(name: store.name, logoPath: store.logo, brandColor: store.brandColor, size: 56),
+              _Mark(store: store, size: 48, radius: 14),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(store.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: Gr.text(18, weight: 800)),
-                    Text(s.mapTypeLabel(store.type), style: Gr.text(12, color: Gr.ink3)),
+                    Row(
+                      children: [
+                        Flexible(child: Text(store.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: Gr.text(15, weight: 700, color: Colors.black, height: 1.3))),
+                        if (store.hasDiscount) ...[
+                          const SizedBox(width: 6),
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 6),
+                            decoration: BoxDecoration(color: const Color(0xFFFCEBEB), borderRadius: BorderRadius.circular(6)),
+                            child: Text(s.mapDiscountTag(store.discountPercent!), style: Gr.text(10, weight: 800, color: _red, height: 1.3)),
+                          ),
+                        ],
+                      ],
+                    ),
+                    const SizedBox(height: 2),
+                    Text(meta, maxLines: 1, overflow: TextOverflow.ellipsis, style: Gr.text(12, color: _grey, height: 1.3)),
                   ],
                 ),
               ),
-              GestureDetector(
-                onTap: onClose,
-                child: Container(
-                  width: 40,
-                  height: 40,
-                  decoration: BoxDecoration(color: Gr.surface2, shape: BoxShape.circle),
-                  child: const GrIcon('close', size: 16, color: Gr.ink),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              for (var i = 0; i < chips.length; i++)
+              const SizedBox(width: 12),
+              if (!store.isOpen)
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                  decoration: BoxDecoration(
-                    color: i == chips.length - 1 && !store.isOpen ? Gr.red.withValues(alpha: 0.1) : Gr.surface2,
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: Text(chips[i], style: Gr.text(12, weight: 600, color: i == chips.length - 1 && !store.isOpen ? Gr.red : Gr.ink)),
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                  decoration: BoxDecoration(color: const Color(0xFFFAE5E5), borderRadius: BorderRadius.circular(8)),
+                  child: Text(s.mapClosed, style: Gr.text(11, weight: 700, color: const Color(0xFFCC2633))),
+                )
+              else if (store.prepMinutes != null)
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(s.mapMinutesShort(store.prepMinutes!), style: Gr.text(15, weight: 800, color: Colors.black, height: 1.2)),
+                    Text(s.mapDeliveryLabel, style: Gr.text(11, weight: 600, color: _grey, height: 1.2)),
+                  ],
                 ),
             ],
           ),
-          const SizedBox(height: 14),
-          GestureDetector(
-            onTap: onShop,
-            child: Container(
-              height: 52,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(color: Gr.ink, borderRadius: BorderRadius.circular(16)),
-              child: Text(s.mapShopFromStore, style: Gr.text(15, weight: 700, color: Colors.white)),
-            ),
-          ),
-        ],
+        ),
       ),
     );
   }

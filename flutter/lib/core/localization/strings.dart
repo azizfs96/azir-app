@@ -379,6 +379,27 @@ class Strings {
   String get mapLoadFailed => _('تعذر تحميل المتاجر', 'Could not load the stores');
   String get mapToggle3d => _('3D', '3D');
   String get mapToggle2d => _('2D', '2D');
+  // v2 (Figma "Main App – Stores 3D Map v2" / "Stores List View").
+  String get mapFilterOffers => _('عروض', 'Offers');
+  String get mapFilterOpenNow => _('مفتوح الآن', 'Open now');
+  String get mapOfferBadge => _('خصم', 'Sale');
+  String mapDiscountTag(int percent) => _('خصم $percent%', '$percent% off');
+  String mapClosedOpensAt(String time) => _('مغلق • يفتح $time', 'Closed • opens $time');
+  String mapOpensAt(String time) => _('يفتح $time', 'opens $time');
+  String get mapClosed => _('مغلق', 'Closed');
+  String get mapListView => _('عرض كقائمة', 'List view');
+  String get mapMapView => _('عرض الخريطة', 'Show map');
+  String get mapStoresInYourArea => _('المتاجر في حيّك', 'Stores in your area');
+  String mapStoresOpenSummary(int total, int open) => _('$total متجر • $open مفتوح الآن', '$total stores • $open open now');
+  String get mapSortNearest => _('الأقرب', 'Nearest');
+  String get mapDeliveryLabel => _('توصيل', 'Delivery');
+  String get mapMinOrderLabel => _('الحد الأدنى', 'Min. order');
+  String get mapDeliveryFeeLabel => _('رسوم التوصيل', 'Delivery fee');
+  String get mapEtaLabel => _('يوصل لك خلال', 'Arrives in');
+  String mapMinutesShort(int minutes) => _('$minutes د', '$minutes min');
+  String get mapFree => _('مجاني', 'Free');
+  String get mapMostOrdered => _('الأكثر طلبًا', 'Most ordered');
+  String get mapEnterStore => _('دخول المتجر', 'Enter store');
   String mapTypeLabel(String type) => switch (type) {
         'supermarket' => _('سوبرماركت', 'Supermarkets'),
         'restaurant' => _('مطاعم', 'Restaurants'),
