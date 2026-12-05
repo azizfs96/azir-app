@@ -1,5 +1,4 @@
 import 'package:flutter/foundation.dart';
-import 'package:flutter/widgets.dart' show CurvedAnimation, Curves, Offset, SlideTransition, Tween;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:latlong2/latlong.dart' show LatLng;
@@ -75,17 +74,21 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       // THE DEEP LINK TARGET. Both a QR scan and a Universal Link land here.
       GoRoute(
         path: '/s/:token',
-        pageBuilder: (context, state) => tabAwarePage(
-          state,
-          StorefrontScreen(
+        pageBuilder: (context, state) {
+          final fromMap = state.uri.queryParameters['from'] == 'map';
+          final screen = StorefrontScreen(
             token: state.pathParameters['token']!,
             // A scan or a link means the customer has this store; the map is
             // only browsing, so entering from there must not add it (the
             // owner's rule). Its card has an explicit button, and placing an
             // order adds it server-side anyway.
-            remember: state.uri.queryParameters['from'] != 'map',
-          ),
-        ),
+            remember: !fromMap,
+          );
+
+          // From the map the store rises from the bottom, continuing the
+          // card's own direction; every other entry keeps the platform push.
+          return fromMap ? bottomUpPage(state, screen) : tabAwarePage(state, screen);
+        },
         routes: [
           GoRoute(
             path: 'cart',
@@ -150,19 +153,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       // drops back down on close (owner's pick, option 1).
       GoRoute(
         path: '/map',
-        pageBuilder: (context, state) => CustomTransitionPage<void>(
-          key: state.pageKey,
-          child: const StoresMapScreen(),
-          transitionDuration: const Duration(milliseconds: 380),
-          reverseTransitionDuration: const Duration(milliseconds: 300),
-          transitionsBuilder: (context, animation, secondaryAnimation, child) {
-            final curve = CurvedAnimation(parent: animation, curve: Curves.easeOutCubic, reverseCurve: Curves.easeInCubic);
-            return SlideTransition(
-              position: Tween(begin: const Offset(0, 1), end: Offset.zero).animate(curve),
-              child: child,
-            );
-          },
-        ),
+        pageBuilder: (context, state) => bottomUpPage(state, const StoresMapScreen()),
       ),
       GoRoute(
         path: '/orders/:id',

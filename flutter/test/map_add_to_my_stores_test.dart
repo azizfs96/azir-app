@@ -133,7 +133,64 @@ void main() {
     }
   });
 
+  testWidgets('a storefront entered from the map rises from the bottom, not the side', (tester) async {
+    tester.view.physicalSize = const Size(1170, 2532);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+
+    final container = ProviderContainer(overrides: [
+      myStoresRepositoryProvider.overrideWithValue(_FakeMyStores()),
+      storefrontProvider.overrideWith((ref, token) => Completer<Storefront>().future),
+    ]);
+    addTearDown(container.dispose);
+    final router = container.read(appRouterProvider);
+
+    await tester.pumpWidget(UncontrolledProviderScope(
+      container: container,
+      child: MaterialApp.router(
+        locale: const Locale('ar'),
+        supportedLocales: Strings.supported,
+        localizationsDelegates: const [
+          GlobalMaterialLocalizations.delegate,
+          GlobalWidgetsLocalizations.delegate,
+          GlobalCupertinoLocalizations.delegate,
+        ],
+        routerConfig: router,
+      ),
+    ));
+    await tester.pump();
+
+    /// Where the arriving storefront sits part way through its transition,
+    /// relative to where it comes to rest. No `pumpAndSettle` anywhere here:
+    /// the home screen's skeleton shimmers forever and would time it out.
+    Future<Offset> travel(String location) async {
+      router.push(location);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 120));
+      final moving = tester.getTopLeft(find.byType(StorefrontScreen).last);
+      await tester.pump(const Duration(milliseconds: 600));
+      final settled = tester.getTopLeft(find.byType(StorefrontScreen).last);
+      router.pop();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
+      return moving - settled;
+    }
+
+    final fromMap = await travel('/s/MKT?from=map');
+    expect(fromMap.dy, greaterThan(100), reason: 'it is still on its way up from the bottom edge');
+    expect(fromMap.dx, moreOrLessEquals(0, epsilon: 1), reason: 'and it does not come from the side');
+
+    // The control: an ordinary entry keeps the platform's own push, whatever
+    // it is on this platform — the point is that it does NOT rise.
+    final pushed = await travel('/s/MKT');
+    expect(pushed.dy.abs(), lessThan(fromMap.dy / 4), reason: 'no bottom-up travel on an ordinary push');
+  });
+
   testWidgets('the map route is the one that opts out', (tester) async {
+    tester.view.physicalSize = const Size(1170, 2532);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+
     final container = ProviderContainer(overrides: [
       myStoresRepositoryProvider.overrideWithValue(_FakeMyStores()),
       storefrontProvider.overrideWith((ref, token) => Completer<Storefront>().future),
