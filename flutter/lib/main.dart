@@ -24,6 +24,10 @@ import 'features/menu/order_repository.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  // Covers decode large (AppImage caps at 1600 device px, ~5 MB of pixels),
+  // so the default 100 MiB budget evicts thumbnails that are still on screen
+  // while scrolling a catalogue. 180 MiB keeps a few covers AND the grid.
+  PaintingBinding.instance.imageCache.maximumSizeBytes = 180 << 20;
   // A tester may have pointed this device at another server (hidden setting).
   await Env.loadOverride();
   // Test builds: look up the live address in the background; no-op otherwise.

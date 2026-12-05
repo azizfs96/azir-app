@@ -233,6 +233,14 @@ class _TrackingMapState extends State<TrackingMap> {
   bool _fitted = false;
 
   @override
+  void dispose() {
+    // FlutterMap only disposes a controller it created itself; this card
+    // mounts and unmounts with every order refresh, so the leak accumulates.
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
   void didUpdateWidget(covariant TrackingMap old) {
     super.didUpdateWidget(old);
     // Follow the driver without fighting the customer's own panning: re-fit

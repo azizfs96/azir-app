@@ -141,9 +141,19 @@ class ProductFeedNotifier extends AsyncNotifier<ProductFeed> {
   final ProductQuery query;
   int _page = 1;
 
+  /// When the next automatic attempt is allowed after a failure.
+  ///
+  /// The grid asks for another page whenever its trailing tiles build, so a
+  /// failing endpoint used to mean one request and one full-screen rebuild
+  /// PER FRAME for as long as the customer sat at the bottom of the list.
+  /// A short cooldown keeps recovery automatic without the storm.
+  static const _cooldown = Duration(seconds: 3);
+  DateTime? _retryAfter;
+
   @override
   Future<ProductFeed> build() async {
     _page = 1;
+    _retryAfter = null;
     final first = await ref.watch(storeRepositoryProvider).items(query, page: 1);
     return ProductFeed(items: first.items, total: first.total, hasMore: first.hasMore);
   }
@@ -151,17 +161,22 @@ class ProductFeedNotifier extends AsyncNotifier<ProductFeed> {
   Future<void> loadMore() async {
     final current = state.value;
     if (current == null || !current.hasMore || current.loadingMore) return;
+    final waitUntil = _retryAfter;
+    if (waitUntil != null && DateTime.now().isBefore(waitUntil)) return;
     state = AsyncData(ProductFeed(items: current.items, total: current.total, hasMore: true, loadingMore: true));
     try {
       final next = await ref.read(storeRepositoryProvider).items(query, page: _page + 1);
       _page += 1;
+      _retryAfter = null;
       state = AsyncData(ProductFeed(
         items: [...current.items, ...next.items],
         total: next.total,
         hasMore: next.hasMore,
       ));
     } catch (_) {
-      // Keep what is shown; the "show more" pill simply stays tappable.
+      // Keep what is shown, and hold the automatic trigger off for a beat
+      // so a failing endpoint cannot be hammered once per frame.
+      _retryAfter = DateTime.now().add(_cooldown);
       state = AsyncData(ProductFeed(items: current.items, total: current.total, hasMore: true));
     }
   }

@@ -225,7 +225,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
      * Opening a store still tries to add it to My Stores, but that call is
      * fire-and-forget and simply no-ops for a guest (added later on sign-in).
      */
-    redirect: (context, state) async {
+    redirect: (context, state) {
       // A tapped notification asked to open a specific screen: honour it once,
       // then fall through to the normal auth checks for that destination.
       final pending = pendingDeepLink.value;
@@ -246,10 +246,11 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           loc == '/notifications';
       if (!needsAuth) return null;
 
-      final signedIn = await ref.read(authRepositoryProvider).isSignedIn();
-      if (signedIn) return null;
-
-      return '/signin?next=${Uri.encodeComponent(loc)}';
+      // Only the guarded routes pay for the token read, and only they return
+      // a Future: everything else above resolved synchronously.
+      return ref.read(authRepositoryProvider).isSignedIn().then(
+            (signedIn) => signedIn ? null : '/signin?next=${Uri.encodeComponent(loc)}',
+          );
     },
   );
 });

@@ -82,20 +82,21 @@ Future<void> maybeShowStorePopups(
     barrierLabel: Strings.of(context).close,
     barrierColor: Colors.black.withValues(alpha: 0.62),
     transitionDuration: AppMotion.dur(context, AppMotion.base),
-    transitionBuilder: (context, anim, _, child) {
-      final curved = CurvedAnimation(parent: anim, curve: Curves.easeOutCubic);
-      return FadeTransition(
-        opacity: curved,
-        child: ScaleTransition(
-          scale: Tween(begin: 0.94, end: 1.0).animate(curved),
-          child: child,
-        ),
-      );
-    },
+    // `drive`, not `CurvedAnimation`: this builder runs once per FRAME, and
+    // a CurvedAnimation registers a status listener on the route animation
+    // that only dispose() removes — so the old code left ~20 listeners behind
+    // per popup. A CurveTween registers nothing.
+    transitionBuilder: (context, anim, _, child) => FadeTransition(
+      opacity: anim.drive(_popupFade),
+      child: ScaleTransition(scale: anim.drive(_popupScale), child: child),
+    ),
     pageBuilder: (context, _, _) =>
         _PopupDialog(popups: due, brand: brandColorOf(store.brandColor)),
   );
 }
+
+final _popupFade = CurveTween(curve: Curves.easeOutCubic);
+final _popupScale = Tween(begin: 0.94, end: 1.0).chain(CurveTween(curve: Curves.easeOutCubic));
 
 class _PopupDialog extends StatefulWidget {
   const _PopupDialog({required this.popups, required this.brand});

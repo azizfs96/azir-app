@@ -125,6 +125,7 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen> {
         ],
       ),
     );
+    controller.dispose();
 
     if (!context.mounted) return;
 

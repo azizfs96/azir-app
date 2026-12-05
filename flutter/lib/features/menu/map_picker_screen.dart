@@ -67,6 +67,9 @@ class _MapPickerScreenState extends ConsumerState<MapPickerScreen> {
   void dispose() {
     _debounce?.cancel();
     _details.dispose();
+    // FlutterMap only disposes a controller it created itself, so this one
+    // (and its stream) is ours to clean up.
+    _map.dispose();
     super.dispose();
   }
 

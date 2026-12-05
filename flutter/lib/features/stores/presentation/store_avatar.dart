@@ -16,13 +16,18 @@ Color brandColorOf(String? hex) {
   return value == null ? AppColors.ink900 : Color(0xFF000000 | value);
 }
 
+/// `/api/v1` (or any version) at the end of the base URL. Compiled once:
+/// [logoUrlOf] is called from 21 build methods, most of them inside list and
+/// grid item builders, and Dart does not cache RegExp compilation.
+final _apiVersionSuffix = RegExp(r'/api/v\d+/?$');
+
 /// Resolve a stored logo path to an absolute URL.
 String? logoUrlOf(String? path) {
   if (path == null || path.isEmpty) return null;
   if (path.startsWith('http')) return path;
 
   // Env.apiBase ends in /api/v1; storage is served from the site root.
-  final origin = Env.current.replaceFirst(RegExp(r'/api/v\d+/?$'), '');
+  final origin = Env.current.replaceFirst(_apiVersionSuffix, '');
   return '$origin/storage/$path';
 }
 

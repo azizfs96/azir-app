@@ -79,7 +79,12 @@ abstract final class AppMotion {
   static const slow = Duration(milliseconds: 300); // a larger, more deliberate reveal
   static const curve = Curves.easeOutCubic;
 
-  static bool reduced(BuildContext context) => MediaQuery.of(context).disableAnimations;
+  /// `disableAnimationsOf`, not `MediaQuery.of(...).disableAnimations`: the
+  /// latter subscribes the caller to EVERY MediaQuery field, so a keyboard
+  /// opening (viewInsets) or a rotation rebuilt all 24 callers — including
+  /// every AppImage in a product grid. The aspect getter depends on this one
+  /// flag and nothing else.
+  static bool reduced(BuildContext context) => MediaQuery.disableAnimationsOf(context);
 
   /// The duration to actually use, honouring reduce-motion (zero when on).
   static Duration dur(BuildContext context, Duration d) => reduced(context) ? Duration.zero : d;

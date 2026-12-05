@@ -60,6 +60,10 @@ class _TopBanner extends StatefulWidget {
 
 class _TopBannerState extends State<_TopBanner> with SingleTickerProviderStateMixin {
   late final AnimationController _c = AnimationController(vsync: this);
+
+  /// Built once and disposed: a `CurvedAnimation` per build leaves a status
+  /// listener on the controller behind each time.
+  late final CurvedAnimation _curve = CurvedAnimation(parent: _c, curve: AppMotion.curve);
   Timer? _timer;
   bool _leaving = false;
 
@@ -89,13 +93,13 @@ class _TopBannerState extends State<_TopBanner> with SingleTickerProviderStateMi
   @override
   void dispose() {
     _timer?.cancel();
+    _curve.dispose();
     _c.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    final curve = CurvedAnimation(parent: _c, curve: AppMotion.curve);
     return Positioned(
       top: 0,
       left: 0,
@@ -105,9 +109,9 @@ class _TopBannerState extends State<_TopBanner> with SingleTickerProviderStateMi
         child: Padding(
           padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
           child: SlideTransition(
-            position: Tween<Offset>(begin: const Offset(0, -1.2), end: Offset.zero).animate(curve),
+            position: Tween<Offset>(begin: const Offset(0, -1.2), end: Offset.zero).animate(_curve),
             child: FadeTransition(
-              opacity: curve,
+              opacity: _curve,
               child: _card(context),
             ),
           ),

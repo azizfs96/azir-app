@@ -1220,14 +1220,13 @@ class _SlideIn extends StatelessWidget {
   Widget build(BuildContext context) {
     final rtl = Directionality.of(context) == TextDirection.rtl;
     final end = (start + 0.25).clamp(0.0, 1.0);
-    final fade = CurvedAnimation(
-      parent: animation,
-      curve: Interval(start, end, curve: Curves.easeOut),
-    );
-    final slide = CurvedAnimation(
-      parent: animation,
-      curve: Interval(start, end, curve: Curves.easeOutCubic),
-    );
+    // `drive`, not `CurvedAnimation`: a CurvedAnimation registers a status
+    // listener on its parent that only dispose() removes, and this build runs
+    // on every rebuild of the map screen — six _SlideIns × two curves meant a
+    // dozen permanent listeners on `_picks` each time. A CurveTween registers
+    // nothing, and the easing is identical.
+    final fade = animation.drive(CurveTween(curve: Interval(start, end, curve: Curves.easeOut)));
+    final slide = animation.drive(CurveTween(curve: Interval(start, end, curve: Curves.easeOutCubic)));
     return AnimatedBuilder(
       animation: animation,
       builder: (context, child) => Opacity(

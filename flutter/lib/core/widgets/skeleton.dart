@@ -28,6 +28,12 @@ class _SkeletonBoxState extends State<SkeletonBox> with SingleTickerProviderStat
   late final AnimationController _c =
       AnimationController(vsync: this, duration: const Duration(milliseconds: 900));
 
+  /// Built once and disposed. A `CurvedAnimation` registers a status listener
+  /// on its parent, so building one per `build` left a listener behind on a
+  /// REPEATING controller every single frame.
+  late final Animation<double> _pulse = Tween<double>(begin: 0.45, end: 1)
+      .animate(CurvedAnimation(parent: _c, curve: Curves.easeInOut));
+
   @override
   void initState() {
     super.initState();
@@ -51,12 +57,7 @@ class _SkeletonBoxState extends State<SkeletonBox> with SingleTickerProviderStat
     // Reduce-motion: a still block, no pulse.
     if (AppMotion.reduced(context)) return box;
 
-    return FadeTransition(
-      opacity: Tween<double>(begin: 0.45, end: 1).animate(
-        CurvedAnimation(parent: _c, curve: Curves.easeInOut),
-      ),
-      child: box,
-    );
+    return FadeTransition(opacity: _pulse, child: box);
   }
 }
 
