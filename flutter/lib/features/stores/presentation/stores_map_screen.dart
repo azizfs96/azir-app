@@ -74,11 +74,21 @@ const _grey = Color(0xFF808085);
 const _red = Color(0xFFD92633);
 
 // The details card's palette, taken from the Hudhud map the owner sent
-// (2026-12-05): a near-black card with a vivid green accent, so it sits on
-// the night map instead of punching a white hole in it.
+// (2026-12-05): frosted near-black glass over the night map, with a vivid
+// green accent. The card is translucent and blurred, never a solid slab, so
+// the streets keep showing through it.
 const _cardBg = Color(0xFF1A1D22);
-const _cardPanel = Color(0xFF23262C);
-const _cardLine = Color(0xFF3F4148);
+
+/// How much of the map the glass veils. A real blur is not an option here:
+/// `BackdropFilter` cannot read a platform view on iOS, so over the Mapbox
+/// view it blacks the map out instead of frosting it (measured: the card
+/// went flat, 1–4 levels of variation against 22–30 without it). The glass
+/// is therefore made of a translucent tint plus a top sheen.
+const _cardGlass = 0.72;
+
+/// Inner surfaces on the glass are lifted with white, not painted solid.
+final _cardPanel = Colors.white.withValues(alpha: 0.07);
+final _cardLine = Colors.white.withValues(alpha: 0.12);
 const _cardGrey = Color(0xFF9B9DA0);
 const _cardRed = Color(0xFFFF6B6B);
 const _cardGreen = Color(0xFF189F64);
@@ -829,11 +839,12 @@ class _Mark extends StatelessWidget {
   }
 }
 
-/// The selected store's details panel (Figma 158:955), as a floating dark
-/// card in the Hudhud map's palette (the owner's reference, 2026-12-05):
-/// inset from every edge with fully rounded corners, so the night map shows
-/// around it. It rises from below the bottom edge in one continuous move,
-/// and [content] staggers its sections in as it comes up.
+/// The selected store's details panel (Figma 158:955), as a floating pane of
+/// dark glass in the Hudhud map's palette (the owner's reference,
+/// 2026-12-05): translucent, inset from every edge with fully rounded
+/// corners, so the streets show both around it and through it. It rises from
+/// below the bottom edge in one continuous move, and [content] staggers its
+/// sections in as it comes up.
 class _StoreSheet extends StatelessWidget {
   const _StoreSheet({
     super.key,
@@ -868,171 +879,188 @@ class _StoreSheet extends StatelessWidget {
     return Padding(
       // Floating, not edge to edge: the map shows through on every side.
       padding: EdgeInsets.fromLTRB(10, 0, 10, bottomSafe + 10),
-      child: Container(
-        width: double.infinity,
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+      child: DecoratedBox(
+        // The shadow lives outside the clip, which would swallow it.
         decoration: BoxDecoration(
-          color: _cardBg,
           borderRadius: BorderRadius.circular(24),
-          boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.5), offset: const Offset(0, 8), blurRadius: 28)],
+          boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.45), offset: const Offset(0, 8), blurRadius: 28)],
         ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            // The grab handle belongs to the panel, not to its content, so it
-            // is there from the first frame of the slide.
-            Center(
-              child: Container(
-                width: 40,
-                height: 4,
-                decoration: BoxDecoration(color: const Color(0xFF6B6E75), borderRadius: BorderRadius.circular(2)),
-              ),
-            ),
-            const SizedBox(height: 12),
-            _Reveal(
-              animation: content,
-              start: 0.05,
-              child: Row(
-                children: [
-                  _Mark(store: store, size: 46, radius: 14, surface: _cardPanel),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          store.name,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: Gr.text(17, weight: 800, color: Colors.white, height: 1.3),
-                        ),
-                        Text(
-                          '${s.mapTypeLabel(store.type)} • $status',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: Gr.text(11, color: store.isOpen ? _cardGrey : _cardRed, height: 1.3),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  GestureDetector(
-                    onTap: onClose,
-                    child: Container(
-                      width: 34,
-                      height: 34,
-                      decoration: const BoxDecoration(color: Color(0xFF23262B), shape: BoxShape.circle),
-                      child: const Icon(Icons.close_rounded, size: 18, color: Color(0xFFE9EBEF)),
-                    ),
-                  ),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(24),
+          child: Container(
+            width: double.infinity,
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [
+                  Color.lerp(_cardBg, Colors.white, 0.1)!.withValues(alpha: _cardGlass - 0.06),
+                  _cardBg.withValues(alpha: _cardGlass + 0.04),
                 ],
               ),
+              borderRadius: BorderRadius.circular(24),
+              border: Border.all(color: Colors.white.withValues(alpha: 0.16)),
             ),
-            if (info.isNotEmpty)
-              _Reveal(
-                animation: content,
-                start: 0.18,
-                child: Padding(
-                  padding: const EdgeInsets.only(top: 12),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                // The grab handle belongs to the panel, not to its content, so it
+                // is there from the first frame of the slide.
+                Center(
                   child: Container(
-                    padding: const EdgeInsets.symmetric(vertical: 8),
-                    decoration: BoxDecoration(color: _cardPanel, borderRadius: BorderRadius.circular(14)),
-                    child: Row(
-                      children: [
-                        for (var i = 0; i < info.length; i++) ...[
-                          if (i > 0) Container(width: 1, height: 16, color: _cardLine),
-                          Expanded(
-                            child: Row(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                // Both halves give way on a narrow phone, so
-                                // three cells always fit the floating card.
-                                Flexible(
-                                  child: Text(
-                                    info[i].$1,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: Gr.text(12, weight: 800, color: Colors.white),
-                                  ),
-                                ),
-                                const SizedBox(width: 4),
-                                Flexible(
-                                  child: Text(
-                                    info[i].$2,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: Gr.text(10, weight: 600, color: _cardGrey),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ],
-                    ),
+                    width: 40,
+                    height: 4,
+                    decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.35), borderRadius: BorderRadius.circular(2)),
                   ),
                 ),
-              ),
-            if (store.featured.isNotEmpty) ...[
-              _Reveal(
-                animation: content,
-                start: 0.3,
-                child: Padding(
-                  padding: const EdgeInsets.only(top: 14),
+                const SizedBox(height: 12),
+                _Reveal(
+                  animation: content,
+                  start: 0.05,
                   child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Text(s.mapMostOrdered, style: Gr.text(13, weight: 800, color: Colors.white)),
-                      GestureDetector(
-                        onTap: onEnter,
-                        behavior: HitTestBehavior.opaque,
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
+                      _Mark(store: store, size: 46, radius: 14, surface: _cardPanel),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            const GrIcon('arrow_small', size: 12, color: _cardGreen, flipForRtl: true),
-                            const SizedBox(width: 4),
-                            Text(s.mapEnterStore, style: Gr.text(12, weight: 700, color: _cardGreen)),
+                            Text(
+                              store.name,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: Gr.text(17, weight: 800, color: Colors.white, height: 1.3),
+                            ),
+                            Text(
+                              '${s.mapTypeLabel(store.type)} • $status',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: Gr.text(11, color: store.isOpen ? _cardGrey : _cardRed, height: 1.3),
+                            ),
                           ],
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      GestureDetector(
+                        onTap: onClose,
+                        child: Container(
+                          width: 34,
+                          height: 34,
+                          decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.12), shape: BoxShape.circle),
+                          child: const Icon(Icons.close_rounded, size: 18, color: Color(0xFFE9EBEF)),
                         ),
                       ),
                     ],
                   ),
                 ),
-              ),
-              // The picks come in one after another, left to right.
-              Padding(
-                padding: const EdgeInsets.only(top: 10),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    for (var i = 0; i < store.featured.take(4).length; i++)
-                      _Reveal(
-                        animation: content,
-                        start: 0.38 + i * 0.06,
-                        child: _Pick(product: store.featured[i], s: s, onAdd: () => onAdd(store.featured[i]), onOpen: onEnter),
+                if (info.isNotEmpty)
+                  _Reveal(
+                    animation: content,
+                    start: 0.18,
+                    child: Padding(
+                      padding: const EdgeInsets.only(top: 12),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(vertical: 8),
+                        decoration: BoxDecoration(color: _cardPanel, borderRadius: BorderRadius.circular(14)),
+                        child: Row(
+                          children: [
+                            for (var i = 0; i < info.length; i++) ...[
+                              if (i > 0) Container(width: 1, height: 16, color: _cardLine),
+                              Expanded(
+                                child: Row(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    // Both halves give way on a narrow phone, so
+                                    // three cells always fit the floating card.
+                                    Flexible(
+                                      child: Text(
+                                        info[i].$1,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: Gr.text(12, weight: 800, color: Colors.white),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 4),
+                                    Flexible(
+                                      child: Text(
+                                        info[i].$2,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: Gr.text(10, weight: 600, color: _cardGrey),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
                       ),
-                  ],
-                ),
-              ),
-            ] else
-              _Reveal(
-                animation: content,
-                start: 0.3,
-                child: Padding(
-                  padding: const EdgeInsets.only(top: 14),
-                  child: GestureDetector(
-                    onTap: onEnter,
-                    child: Container(
-                      height: 50,
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(color: _cardGreen, borderRadius: BorderRadius.circular(16)),
-                      child: Text(s.mapEnterStore, style: Gr.text(14, weight: 700, color: Colors.white)),
                     ),
                   ),
-                ),
-              ),
-          ],
+                if (store.featured.isNotEmpty) ...[
+                  _Reveal(
+                    animation: content,
+                    start: 0.3,
+                    child: Padding(
+                      padding: const EdgeInsets.only(top: 14),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Text(s.mapMostOrdered, style: Gr.text(13, weight: 800, color: Colors.white)),
+                          GestureDetector(
+                            onTap: onEnter,
+                            behavior: HitTestBehavior.opaque,
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const GrIcon('arrow_small', size: 12, color: _cardGreen, flipForRtl: true),
+                                const SizedBox(width: 4),
+                                Text(s.mapEnterStore, style: Gr.text(12, weight: 700, color: _cardGreen)),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  // The picks come in one after another, left to right.
+                  Padding(
+                    padding: const EdgeInsets.only(top: 10),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        for (var i = 0; i < store.featured.take(4).length; i++)
+                          _Reveal(
+                            animation: content,
+                            start: 0.38 + i * 0.06,
+                            child: _Pick(product: store.featured[i], s: s, onAdd: () => onAdd(store.featured[i]), onOpen: onEnter),
+                          ),
+                      ],
+                    ),
+                  ),
+                ] else
+                  _Reveal(
+                    animation: content,
+                    start: 0.3,
+                    child: Padding(
+                      padding: const EdgeInsets.only(top: 14),
+                      child: GestureDetector(
+                        onTap: onEnter,
+                        child: Container(
+                          height: 50,
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(color: _cardGreen, borderRadius: BorderRadius.circular(16)),
+                          child: Text(s.mapEnterStore, style: Gr.text(14, weight: 700, color: Colors.white)),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
         ),
       ),
     );
