@@ -5,12 +5,11 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 
 import '../theme/app_theme.dart';
-import 'blur_reveal.dart';
 
 /// A network image with a calm, reserved load: a neutral placeholder fills the
-/// (already-bounded) slot while bytes arrive, then the decoded image resolves
-/// into focus (see [BlurReveal]) — no white flash, no hard pop, no layout
-/// shift. Falls back to [error] when there is no URL or the load fails.
+/// (already-bounded) slot while bytes arrive, then the decoded image cross-fades
+/// in — no white flash, no hard pop, no layout shift. Falls back to [error] when
+/// there is no URL or the load fails.
 ///
 /// Performance, which is most of what a product grid is:
 ///  - bytes are cached on DISK (cached_network_image), so a store opened
@@ -73,9 +72,7 @@ class AppImage extends StatelessWidget {
             cacheHeight: targetH,
             frameBuilder: (context, child, frame, wasSynchronouslyLoaded) {
               if (wasSynchronouslyLoaded) return child;
-              return frame == null
-                  ? _fill(bg, null)
-                  : BlurReveal(sigma: BlurReveal.sigmaFor(constraints), child: child);
+              return _fade(context, frame == null ? _fill(bg, null) : child);
             },
             errorBuilder: (_, _, _) => _fill(bg, fallback),
           );
@@ -87,25 +84,34 @@ class AppImage extends StatelessWidget {
           alignment: alignment is Alignment ? alignment as Alignment : Alignment.center,
           memCacheWidth: target,
           memCacheHeight: targetH,
-          // No cross-fade: the photo arrives opaque and out of focus, and
-          // the reveal below is what brings it in.
-          fadeInDuration: Duration.zero,
+          fadeInDuration: AppMotion.dur(context, AppMotion.base),
           fadeOutDuration: AppMotion.dur(context, AppMotion.fast),
           placeholderFadeInDuration: Duration.zero,
           useOldImageOnUrlChange: true,
           placeholder: (_, _) => _fill(bg, null),
           errorWidget: (_, _, _) => _fill(bg, fallback),
-          // Always ours, so the reveal wraps every photo. It also resolves a
-          // directional alignment (centerEnd), which CachedNetworkImage's own
-          // Image does not.
-          imageBuilder: (context, provider) => BlurReveal(
-            sigma: BlurReveal.sigmaFor(constraints),
-            child: Image(image: provider, fit: fit, alignment: alignment, gaplessPlayback: true),
-          ),
+          imageBuilder: alignment is Alignment
+              ? null
+              // Directional alignment (centerEnd) needs the text direction, which
+              // CachedNetworkImage's own Image does not resolve.
+              : (context, provider) => Image(image: provider, fit: fit, alignment: alignment, gaplessPlayback: true),
         );
       },
     );
   }
+
+  Widget _fade(BuildContext context, Widget child) => AnimatedSwitcher(
+        duration: AppMotion.dur(context, AppMotion.base),
+        switchInCurve: Curves.easeOut,
+        // Tight constraints for the fading children: with the default loose
+        // Stack an async-loaded image sizes to its own aspect ratio inside
+        // the slot and `BoxFit.cover` never fills it (letterboxing).
+        layoutBuilder: (current, previous) => Stack(
+          fit: StackFit.expand,
+          children: [...previous, ?current],
+        ),
+        child: child,
+      );
 
   Widget _fill(Color bg, Widget? child) =>
       Container(color: bg, alignment: Alignment.center, child: child);
