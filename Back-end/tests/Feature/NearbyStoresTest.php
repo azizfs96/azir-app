@@ -4,6 +4,8 @@ namespace Tests\Feature;
 
 use App\Models\Branch;
 use App\Models\BranchSchedule;
+use App\Models\MenuCategory;
+use App\Models\MenuItem;
 use App\Models\Merchant;
 use App\Models\Store;
 use App\Models\User;
@@ -59,6 +61,32 @@ class NearbyStoresTest extends TestCase
         $this->assertEqualsWithDelta(0.15, $first['distance_km'], 0.1);
         $this->assertEqualsWithDelta(24.81, $first['branch']['latitude'], 0.001);
         $this->assertSame($farther->public_token, $res->json('data.1.token'));
+        $this->assertNull($first['opens_at'], 'open now → no next opening time');
+        $this->assertNull($first['discount_percent']);
+        $this->assertSame([], $first['featured']);
+    }
+
+    public function test_card_extras_deepest_discount_and_top_picks(): void
+    {
+        $store = $this->store('سوق', 24.8100, 46.6100);
+        app(TenantContext::class)->setTenant(Merchant::query()->find($store->merchant_id));
+        $cat = MenuCategory::create(['store_id' => $store->id, 'name_ar' => 'بقالة']);
+        $mk = fn (array $a) => MenuItem::create($a + ['store_id' => $store->id, 'menu_category_id' => $cat->id, 'price' => 10]);
+        $mk(['name_ar' => 'حليب', 'is_featured' => true, 'price' => 8, 'compare_at_price' => 10]);     // 20%
+        $mk(['name_ar' => 'أرز', 'compare_at_price' => 20]);                                            // 50%, not featured
+        foreach (range(1, 5) as $i) {
+            $mk(['name_ar' => "مميز $i", 'is_featured' => true]);
+        }
+        $mk(['name_ar' => 'مخفي', 'is_featured' => true, 'is_active' => false, 'compare_at_price' => 100]);
+        app(TenantContext::class)->setTenant(null);
+        $this->app->forgetInstance(TenantContext::class);
+
+        $first = $this->getJson('/api/v1/stores/nearby?lat=24.8090&lng=46.6090')->assertOk()->json('data.0');
+
+        $this->assertSame(50, $first['discount_percent'], 'the deepest live discount, inactive products ignored');
+        $this->assertCount(4, $first['featured'], 'capped top picks');
+        $this->assertSame('حليب', $first['featured'][0]['name']);
+        $this->assertEquals(8, $first['featured'][0]['price']);
     }
 
     public function test_filters_by_business_type_and_validates_input(): void

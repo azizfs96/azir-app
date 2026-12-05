@@ -118,6 +118,35 @@ class OpeningHoursSummary
         return $end === null ? null : self::formatTime($end->format('H:i'), $locale);
     }
 
+    /**
+     * "4:00 م" — when a closed branch next opens (today or tomorrow), in its
+     * own timezone; null when it is open now or has no upcoming shift.
+     */
+    public static function opensAt(Branch $branch, string $locale = 'ar', ?string $timezone = null): ?string
+    {
+        if (self::currentShiftEnd($branch, $timezone) !== null) {
+            return null;
+        }
+        $timezone ??= ($branch->relationLoaded('store') ? $branch->store?->timezone : null)
+            ?? config('wasla.default_timezone');
+        $now = now($timezone);
+        $next = null;
+        foreach ($branch->schedules->where('is_closed', false) as $row) {
+            foreach ([0, 1] as $daysAhead) {
+                $day = $now->copy()->addDays($daysAhead);
+                if ((int) $row->day_of_week !== (int) $day->dayOfWeek) {
+                    continue;
+                }
+                $opens = $day->copy()->setTimeFromTimeString((string) $row->opens_at);
+                if ($opens->greaterThan($now) && ($next === null || $opens->lessThan($next))) {
+                    $next = $opens;
+                }
+            }
+        }
+
+        return $next === null ? null : self::formatTime($next->format('H:i'), $locale);
+    }
+
     /** The end of the shift the branch is in right now, or null when closed. */
     private static function currentShiftEnd(Branch $branch, ?string $timezone = null): ?CarbonInterface
     {

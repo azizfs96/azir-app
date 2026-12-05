@@ -4,7 +4,7 @@ namespace App\Http\Controllers\Api\V1\PublicApi;
 
 use App\Domain\Merchant\OpeningHoursSummary;
 use App\Http\Controllers\Controller;
-use App\Models\Branch;
+use App\Models\MenuItem;
 use App\Models\Store;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -28,6 +28,9 @@ class NearbyStoresController extends Controller
     public const MAX_RADIUS_KM = 30.0;
 
     public const LIMIT = 80;
+
+    /** Top picks shown on the selected store's card. */
+    public const TOP_PRODUCTS = 4;
 
     public function __invoke(Request $request): JsonResponse
     {
@@ -57,6 +60,35 @@ class NearbyStoresController extends Controller
             ->get()
             ->filter(fn (Store $store) => $store->isReachable());
 
+        // Per-store extras for the card: the deepest live discount and the
+        // merchant's top picks — two grouped queries, not one per store.
+        $storeIds = $stores->pluck('id')->all();
+        $discounts = [];
+        $featured = [];
+        if ($storeIds !== []) {
+            $products = MenuItem::query()
+                ->whereIn('store_id', $storeIds)
+                ->where('is_active', true)->where('is_available', true)
+                ->where(fn ($q) => $q->where('is_featured', true)->orWhereNotNull('compare_at_price'))
+                ->orderByDesc('is_featured')->orderByDesc('featured_at')->orderBy('sort_order')
+                ->get(['id', 'store_id', 'name_ar', 'name_en', 'price', 'compare_at_price', 'image_path', 'is_featured', 'featured_at', 'sort_order', 'stock_quantity']);
+            foreach ($products as $p) {
+                $pct = $p->discountPercent();
+                if ($pct !== null && $pct > ($discounts[$p->store_id] ?? 0)) {
+                    $discounts[$p->store_id] = $pct;
+                }
+                if ($p->is_featured && count($featured[$p->store_id] ?? []) < self::TOP_PRODUCTS) {
+                    $featured[$p->store_id][] = [
+                        'id' => $p->id,
+                        'name' => $p->displayName($locale),
+                        'price' => (float) $p->price,
+                        'image' => $p->image_path,
+                        'in_stock' => $p->inStock(),
+                    ];
+                }
+            }
+        }
+
         $rows = [];
         foreach ($stores as $store) {
             $nearest = null;
@@ -82,7 +114,12 @@ class NearbyStoresController extends Controller
                 'brand_color' => $store->brand_color,
                 'is_open' => OpeningHoursSummary::isBranchOpenNow($nearest, $store->timezone),
                 'closes_at' => OpeningHoursSummary::closesAt($nearest, $locale, $store->timezone),
+                'opens_at' => OpeningHoursSummary::opensAt($nearest, $locale, $store->timezone),
                 'prep_minutes' => $store->bookingSettings?->default_prep_minutes,
+                'delivery_fee' => $store->bookingSettings?->delivery_fee !== null ? (float) $store->bookingSettings->delivery_fee : null,
+                'min_order' => $store->bookingSettings?->delivery_min_order !== null ? (float) $store->bookingSettings->delivery_min_order : null,
+                'discount_percent' => $discounts[$store->id] ?? null,
+                'featured' => $featured[$store->id] ?? [],
                 'distance_km' => round($best, 1),
                 'branch' => [
                     'id' => $nearest->id,
