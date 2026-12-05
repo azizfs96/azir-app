@@ -101,29 +101,43 @@ class _StoresMapScreenState extends ConsumerState<StoresMapScreen> with TickerPr
   static const _pitch3d = 60.0;
   static const _zoom = 16.4; // street level, as the design shows the block
 
-  /// The details panel's motion: a long decelerating curve (the "premium"
-  /// ease-out used by native map apps) rather than a fade or a scale.
-  static const _sheetCurve = Cubic(0.16, 1, 0.3, 1);
+  /// The details panel's motion. Measured off the Hudhud map the owner sent
+  /// (52 fps, frame by frame): 41% of the travel after 50 ms, 57% after 100,
+  /// 80% after 165, 96% after 280, resting at ~500. `easeOutQuart` over
+  /// 500 ms reproduces that within a few percent — a long glide that settles,
+  /// not the snap a short aggressive curve gives.
+  static const _sheetCurve = Curves.easeOutQuart;
+  static const _rise = Duration(milliseconds: 500);
+
+  /// The beat between the panel landing and its second half arriving, as in
+  /// the reference (there it is the route call returning; here it is a
+  /// deliberate pause so the card can be read before it grows).
+  static const _secondStage = Duration(milliseconds: 780);
 
   mb.MapboxMap? _map;
   mb.PointAnnotationManager? _pins;
   mb.Cancelable? _tapSub;
   final Map<String, NearbyStore> _byAnnotation = {};
+
+  /// The live annotation per store token, so selecting one repaints that pin
+  /// alone instead of tearing every pin down and rebuilding it.
+  final Map<String, mb.PointAnnotation> _annotations = {};
   final Map<String, Uint8List> _imageCache = {};
 
   /// 0 = the panel is entirely below the bottom edge, 1 = fully open. Driven
   /// by the controller, and directly by the finger while dragging.
   late final AnimationController _sheet = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 460),
+    duration: _rise,
     reverseDuration: const Duration(milliseconds: 300),
   );
 
-  /// Staggers the panel's own content, so a store's details are revealed as
-  /// the panel rises instead of arriving all at once.
-  late final AnimationController _content = AnimationController(vsync: this, duration: const Duration(milliseconds: 520));
-
   final _sheetKey = GlobalKey();
+
+  /// True once the panel has landed and its second half (the store's top
+  /// picks) has been let in.
+  bool _expanded = false;
+  Timer? _expandTimer;
 
   _Filter _filter = const _All();
   NearbyStore? _selected;
@@ -138,8 +152,8 @@ class _StoresMapScreenState extends ConsumerState<StoresMapScreen> with TickerPr
   @override
   void dispose() {
     _tapSub?.cancel();
+    _expandTimer?.cancel();
     _sheet.dispose();
-    _content.dispose();
     super.dispose();
   }
 
@@ -151,15 +165,29 @@ class _StoresMapScreenState extends ConsumerState<StoresMapScreen> with TickerPr
   }
 
   void _openSheet(NearbyStore store) {
-    setState(() => _sheetStore = store);
-    _content.forward(from: 0);
+    // The panel is painted whole and simply travels up: no fades, no
+    // per-row stagger, so it arrives as one solid object.
+    setState(() {
+      _sheetStore = store;
+      _expanded = false;
+    });
+    _expandTimer?.cancel();
+    _expandTimer = Timer(_secondStage, () {
+      if (mounted && _sheetStore != null) setState(() => _expanded = true);
+    });
     _sheet.animateTo(1, curve: _sheetCurve);
   }
 
   Future<void> _closeSheet() async {
+    _expandTimer?.cancel();
     await _sheet.animateBack(0, curve: Curves.easeInCubic);
     // A new store may have been picked while it was closing.
-    if (mounted && _selected == null) setState(() => _sheetStore = null);
+    if (mounted && _selected == null) {
+      setState(() {
+        _sheetStore = null;
+        _expanded = false;
+      });
+    }
   }
 
   /// Dragging the panel moves it with the finger; letting go either settles
@@ -231,29 +259,39 @@ class _StoresMapScreenState extends ConsumerState<StoresMapScreen> with TickerPr
     }
   }
 
+  /// Rebuilds every pin. Only for a change in WHICH stores are on the map
+  /// (a filter, new data) — never for a selection.
   Future<void> _redraw() async {
     final pins = _pins;
     if (pins == null || !mounted) return;
     final s = Strings.of(context);
     await pins.deleteAll();
     _byAnnotation.clear();
+    _annotations.clear();
     for (final store in _drawn) {
-      final selected = store.token == _selected?.token;
-      final image = await _pinImage(store, s, selected: selected);
       final annotation = await pins.create(
         mb.PointAnnotationOptions(
           geometry: mb.Point(coordinates: mb.Position(store.longitude, store.latitude)),
-          image: image,
+          image: await _pinImage(store, s, selected: store.token == _selected?.token),
           iconSize: 1,
           // The image is drawn with the ground point at its vertical middle
           // (pin above, label below), so it is anchored at the centre.
           iconAnchor: mb.IconAnchor.CENTER,
-          // The design dims every other pin while one is selected.
-          iconOpacity: _selected != null && !selected ? 0.55 : 1,
         ),
       );
       _byAnnotation[annotation.id] = store;
+      _annotations[store.token] = annotation;
     }
+  }
+
+  /// Repaints a single pin in its selected or unselected form.
+  Future<void> _repaint(String? token, {required bool selected}) async {
+    final pins = _pins;
+    final annotation = token == null ? null : _annotations[token];
+    final store = token == null ? null : _drawn.where((x) => x.token == token).firstOrNull;
+    if (pins == null || annotation == null || store == null || !mounted) return;
+    annotation.image = await _pinImage(store, Strings.of(context), selected: selected);
+    await pins.update(annotation);
   }
 
   /// The whole pin as one image: the square with the initial (and the "خصم"
@@ -433,17 +471,28 @@ class _StoresMapScreenState extends ConsumerState<StoresMapScreen> with TickerPr
   }
 
   Future<void> _select(NearbyStore? store) async {
+    final previous = _selected?.token;
     setState(() => _selected = store);
     if (store == null) {
       unawaited(_closeSheet());
     } else {
       _openSheet(store);
     }
-    await _redraw();
+    // Two pins change, not all of them.
+    if (previous != store?.token) {
+      unawaited(_repaint(previous, selected: false));
+      unawaited(_repaint(store?.token, selected: true));
+    }
     if (store != null) {
+      // Padding keeps the pin centred in the map ABOVE the panel, and the
+      // camera takes exactly as long as the panel's rise.
       await _map?.flyTo(
-        mb.CameraOptions(center: mb.Point(coordinates: mb.Position(store.longitude, store.latitude)), zoom: 16.4),
-        mb.MapAnimationOptions(duration: 650),
+        mb.CameraOptions(
+          center: mb.Point(coordinates: mb.Position(store.longitude, store.latitude)),
+          zoom: 16.4,
+          padding: mb.MbxEdgeInsets(top: 0, left: 0, bottom: _sheetHeight, right: 0),
+        ),
+        mb.MapAnimationOptions(duration: _rise.inMilliseconds),
       );
     }
   }
@@ -623,50 +672,37 @@ class _StoresMapScreenState extends ConsumerState<StoresMapScreen> with TickerPr
                 ),
               ),
             ),
-          // Map mode: the bottom bar (locate + list view). It gives way to the
-          // details panel — sliding down and out as the panel rises, and
-          // coming back when it closes.
-          if (!_list)
+          // Map mode: the bottom bar (locate + list view). The details panel
+          // replaces it outright — it is gone the moment a store is picked
+          // and back once the panel has left, so only one thing moves.
+          if (!_list && _sheetStore == null)
             Positioned(
               left: Gr.pageX,
               right: Gr.pageX,
               bottom: bottomSafe + 16,
-              child: AnimatedBuilder(
-                animation: _sheet,
-                builder: (context, child) {
-                  final t = _sheet.value.clamp(0.0, 1.0);
-                  return IgnorePointer(
-                    ignoring: t > 0.3,
-                    child: Opacity(
-                      opacity: (1 - t * 1.6).clamp(0.0, 1.0),
-                      child: Transform.translate(offset: Offset(0, 96 * t), child: child),
-                    ),
-                  );
-                },
-                child: Row(
-                  children: [
-                    _Glass(
-                      onTap: () => _recenter(saved),
-                      child: const SizedBox(width: 46, height: 46, child: Icon(Icons.near_me_outlined, size: 20, color: Colors.white)),
-                    ),
-                    const Spacer(),
-                    _Glass(
-                      solid: true,
-                      onTap: () => setState(() => _list = true),
-                      child: Padding(
-                        padding: const EdgeInsetsDirectional.fromSTEB(14, 9, 12, 9),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(s.mapListView, style: Gr.text(13, weight: 700, color: Colors.white)),
-                            const SizedBox(width: 6),
-                            const Icon(Icons.format_list_bulleted_rounded, size: 16, color: Colors.white),
-                          ],
-                        ),
+              child: Row(
+                children: [
+                  _Glass(
+                    onTap: () => _recenter(saved),
+                    child: const SizedBox(width: 46, height: 46, child: Icon(Icons.near_me_outlined, size: 20, color: Colors.white)),
+                  ),
+                  const Spacer(),
+                  _Glass(
+                    solid: true,
+                    onTap: () => setState(() => _list = true),
+                    child: Padding(
+                      padding: const EdgeInsetsDirectional.fromSTEB(14, 9, 12, 9),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(s.mapListView, style: Gr.text(13, weight: 700, color: Colors.white)),
+                          const SizedBox(width: 6),
+                          const Icon(Icons.format_list_bulleted_rounded, size: 16, color: Colors.white),
+                        ],
                       ),
                     ),
-                  ],
-                ),
+                  ),
+                ],
               ),
             ),
           // The details panel itself: anchored to the bottom edge and pushed
@@ -687,7 +723,7 @@ class _StoresMapScreenState extends ConsumerState<StoresMapScreen> with TickerPr
                     key: _sheetKey,
                     store: _sheetStore!,
                     s: s,
-                    content: _content,
+                    expanded: _expanded,
                     bottomSafe: bottomSafe,
                     onClose: () => _select(null),
                     onEnter: () => _enter(_sheetStore!),
@@ -842,15 +878,19 @@ class _Mark extends StatelessWidget {
 /// The selected store's details panel (Figma 158:955), as a floating pane of
 /// dark glass in the Hudhud map's palette (the owner's reference,
 /// 2026-12-05): translucent, inset from every edge with fully rounded
-/// corners, so the streets show both around it and through it. It rises from
-/// below the bottom edge in one continuous move, and [content] staggers its
-/// sections in as it comes up.
+/// corners, so the streets show both around it and through it.
+///
+/// It is painted whole and travels up as one solid object — no fades, no
+/// per-row stagger; a row only "appears" because the screen edge has passed
+/// it, which is exactly how the reference behaves. Then, a beat after it
+/// lands, [expanded] lets the second half in: the panel grows and the
+/// store's top picks arrive.
 class _StoreSheet extends StatelessWidget {
   const _StoreSheet({
     super.key,
     required this.store,
     required this.s,
-    required this.content,
+    required this.expanded,
     required this.bottomSafe,
     required this.onClose,
     required this.onEnter,
@@ -859,7 +899,10 @@ class _StoreSheet extends StatelessWidget {
 
   final NearbyStore store;
   final Strings s;
-  final Animation<double> content;
+
+  /// The second stage: false while the panel is arriving, true once its
+  /// top-picks strip has been let in.
+  final bool expanded;
   final double bottomSafe;
   final VoidCallback onClose;
   final VoidCallback onEnter;
@@ -902,24 +945,25 @@ class _StoreSheet extends StatelessWidget {
               borderRadius: BorderRadius.circular(24),
               border: Border.all(color: Colors.white.withValues(alpha: 0.16)),
             ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                // The grab handle belongs to the panel, not to its content, so it
-                // is there from the first frame of the slide.
-                Center(
-                  child: Container(
-                    width: 40,
-                    height: 4,
-                    decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.35), borderRadius: BorderRadius.circular(2)),
+            // The growth is the only size change, and it comes from the top
+            // edge: the panel is anchored to the bottom of the screen.
+            child: AnimatedSize(
+              duration: const Duration(milliseconds: 300),
+              curve: Curves.easeOutCubic,
+              alignment: Alignment.bottomCenter,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Center(
+                    child: Container(
+                      width: 40,
+                      height: 4,
+                      decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.35), borderRadius: BorderRadius.circular(2)),
+                    ),
                   ),
-                ),
-                const SizedBox(height: 12),
-                _Reveal(
-                  animation: content,
-                  start: 0.05,
-                  child: Row(
+                  const SizedBox(height: 12),
+                  Row(
                     children: [
                       _Mark(store: store, size: 46, radius: 14, surface: _cardPanel),
                       const SizedBox(width: 10),
@@ -954,12 +998,8 @@ class _StoreSheet extends StatelessWidget {
                       ),
                     ],
                   ),
-                ),
-                if (info.isNotEmpty)
-                  _Reveal(
-                    animation: content,
-                    start: 0.18,
-                    child: Padding(
+                  if (info.isNotEmpty)
+                    Padding(
                       padding: const EdgeInsets.only(top: 12),
                       child: Container(
                         padding: const EdgeInsets.symmetric(vertical: 8),
@@ -999,96 +1039,46 @@ class _StoreSheet extends StatelessWidget {
                         ),
                       ),
                     ),
-                  ),
-                if (store.featured.isNotEmpty) ...[
-                  _Reveal(
-                    animation: content,
-                    start: 0.3,
-                    child: Padding(
-                      padding: const EdgeInsets.only(top: 14),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Text(s.mapMostOrdered, style: Gr.text(13, weight: 800, color: Colors.white)),
-                          GestureDetector(
-                            onTap: onEnter,
-                            behavior: HitTestBehavior.opaque,
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                const GrIcon('arrow_small', size: 12, color: _cardGreen, flipForRtl: true),
-                                const SizedBox(width: 4),
-                                Text(s.mapEnterStore, style: Gr.text(12, weight: 700, color: _cardGreen)),
-                              ],
-                            ),
-                          ),
-                        ],
+                  Padding(
+                    padding: const EdgeInsets.only(top: 14),
+                    child: GestureDetector(
+                      onTap: onEnter,
+                      child: Container(
+                        height: 46,
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(color: _cardGreen, borderRadius: BorderRadius.circular(14)),
+                        child: Text(s.mapEnterStore, style: Gr.text(14, weight: 700, color: Colors.white)),
                       ),
                     ),
                   ),
-                  // The picks come in one after another, left to right.
-                  Padding(
-                    padding: const EdgeInsets.only(top: 10),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        for (var i = 0; i < store.featured.take(4).length; i++)
-                          _Reveal(
-                            animation: content,
-                            start: 0.38 + i * 0.06,
-                            child: _Pick(product: store.featured[i], s: s, onAdd: () => onAdd(store.featured[i]), onOpen: onEnter),
-                          ),
-                      ],
-                    ),
-                  ),
-                ] else
-                  _Reveal(
-                    animation: content,
-                    start: 0.3,
-                    child: Padding(
-                      padding: const EdgeInsets.only(top: 14),
-                      child: GestureDetector(
-                        onTap: onEnter,
-                        child: Container(
-                          height: 50,
-                          alignment: Alignment.center,
-                          decoration: BoxDecoration(color: _cardGreen, borderRadius: BorderRadius.circular(16)),
-                          child: Text(s.mapEnterStore, style: Gr.text(14, weight: 700, color: Colors.white)),
+                  // Second stage — the panel grows and the picks fade in.
+                  if (expanded && store.featured.isNotEmpty)
+                    AnimatedOpacity(
+                      opacity: 1,
+                      duration: const Duration(milliseconds: 220),
+                      child: Padding(
+                        padding: const EdgeInsets.only(top: 14),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Text(s.mapMostOrdered, style: Gr.text(13, weight: 800, color: Colors.white)),
+                            const SizedBox(height: 10),
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                for (final p in store.featured.take(4)) _Pick(product: p, s: s, onAdd: () => onAdd(p), onOpen: onEnter),
+                              ],
+                            ),
+                          ],
                         ),
                       ),
                     ),
-                  ),
-              ],
+                ],
+              ),
             ),
           ),
         ),
       ),
-    );
-  }
-}
-
-/// One section of the panel, revealed a beat after the one before it: a
-/// short rise into place rather than a plain fade.
-class _Reveal extends StatelessWidget {
-  const _Reveal({required this.animation, required this.start, required this.child});
-
-  final Animation<double> animation;
-  final double start;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    final curved = CurvedAnimation(
-      parent: animation,
-      curve: Interval(start, (start + 0.55).clamp(0.0, 1.0), curve: Curves.easeOutCubic),
-    );
-    return AnimatedBuilder(
-      animation: curved,
-      builder: (context, child) => Opacity(
-        opacity: curved.value,
-        child: Transform.translate(offset: Offset(0, 16 * (1 - curved.value)), child: child),
-      ),
-      child: child,
     );
   }
 }

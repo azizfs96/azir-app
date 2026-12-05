@@ -94,20 +94,46 @@ void main() {
     expect(find.textContaining('مفتوح حتى'), findsOneWidget);
   });
 
-  testWidgets('the panel replaces the bottom bar and restores it on dismissal', (tester) async {
+  testWidgets('the panel replaces the bottom bar outright and restores it on dismissal', (tester) async {
     await pump(tester);
     final barBefore = tester.getTopLeft(find.text('عرض كقائمة')).dy;
 
     await selectFirstStore(tester);
     await tester.pumpAndSettle();
-    final barOpen = tester.getTopLeft(find.text('عرض كقائمة')).dy;
-    expect(barOpen, greaterThan(barBefore), reason: 'the bar gives way downwards');
+    expect(find.text('عرض كقائمة'), findsNothing, reason: 'the bar is replaced, not slid away alongside');
 
-    // Dismiss: the panel goes back down and the bar comes back.
+    // Dismiss: the panel goes back down and the bar comes back where it was.
     await tester.tap(find.byIcon(Icons.close_rounded));
     await tester.pumpAndSettle();
     expect(find.text(name), findsNothing, reason: 'the panel is gone once it has closed');
     expect(tester.getTopLeft(find.text('عرض كقائمة')).dy, barBefore);
+  });
+
+  testWidgets('the panel lands compact, then a beat later grows and brings the top picks', (tester) async {
+    await pump(tester, stores: [
+      NearbyStore(
+        token: 'MKT',
+        name: name,
+        type: 'supermarket',
+        latitude: 24.81,
+        longitude: 46.61,
+        distanceKm: 1.2,
+        isOpen: true,
+        prepMinutes: 25,
+        featured: const [NearbyProduct(id: 7, name: 'حليب', price: 8.5)],
+      ),
+    ]);
+    await selectFirstStore(tester);
+    await tester.pumpAndSettle();
+
+    final landed = tester.getTopLeft(find.text(name)).dy;
+    expect(find.text('الأكثر طلبًا'), findsNothing, reason: 'the panel arrives with its first half only');
+
+    await tester.pump(const Duration(milliseconds: 820));
+    await tester.pumpAndSettle();
+    expect(find.text('الأكثر طلبًا'), findsOneWidget, reason: 'the second stage arrived');
+    expect(find.text('8.50 ر.س'), findsOneWidget);
+    expect(tester.getTopLeft(find.text(name)).dy, lessThan(landed), reason: 'the panel grew upwards from the bottom edge');
   });
 }
 
