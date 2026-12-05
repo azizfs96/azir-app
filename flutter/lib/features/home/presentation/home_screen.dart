@@ -6,7 +6,6 @@ import '../../../core/haptics.dart';
 import '../../../core/location/location_onboarding.dart';
 import '../../../core/localization/strings.dart';
 import '../../../core/theme/app_theme.dart';
-import '../../../core/widgets/blur_in.dart';
 import '../../menu/order_repository.dart';
 import '../../menu/reorder_action.dart';
 import '../../stores/data/store_repository.dart';
@@ -52,139 +51,129 @@ class HomeScreen extends ConsumerWidget {
       }
     });
 
-    // Blur to clear, ONE filter over the whole page (the owner's call: per
-    // element, each one resolved on its own schedule and the screen read as
-    // several unrelated animations). The page is held out of focus until the
-    // store list has landed, so everything sharpens together.
-    return BlurIn(
-      ready: stores.hasValue || stores.hasError,
-      child: Scaffold(
-        body: SafeArea(
-          child: RefreshIndicator(
-            onRefresh: () async => ref.invalidate(myStoresProvider),
-            child: CustomScrollView(
-              slivers: [
-                // First launch: detect + confirm the customer's location (invisible).
-                const SliverToBoxAdapter(child: LaunchLocationGate()),
-                SliverToBoxAdapter(
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 24, 20, 8),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                s.greeting(customerName),
-                                style: const TextStyle(
-                                  fontSize: 22,
-                                  fontWeight: FontWeight.w600,
-                                  color: AppColors.ink900,
-                                ),
+    return Scaffold(
+      body: SafeArea(
+        child: RefreshIndicator(
+          onRefresh: () async => ref.invalidate(myStoresProvider),
+          child: CustomScrollView(
+            slivers: [
+              // First launch: detect + confirm the customer's location (invisible).
+              const SliverToBoxAdapter(child: LaunchLocationGate()),
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 24, 20, 8),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              s.greeting(customerName),
+                              style: const TextStyle(
+                                fontSize: 22,
+                                fontWeight: FontWeight.w600,
+                                color: AppColors.ink900,
                               ),
                             ),
-                            _HomeIcon(
+                          ),
+                          _HomeIcon(
                               icon: Icons.notifications_none_rounded,
-                              onTap: () => context.push('/notifications'),
-                            ),
-                            const SizedBox(width: 10),
-                            _HomeIcon(icon: Icons.receipt_long_rounded, onTap: () => context.push('/orders')),
-                            const SizedBox(width: 10),
-                            _HomeIcon(
+                              onTap: () => context.push('/notifications')),
+                          const SizedBox(width: 10),
+                          _HomeIcon(
+                              icon: Icons.receipt_long_rounded,
+                              onTap: () => context.push('/orders')),
+                          const SizedBox(width: 10),
+                          _HomeIcon(
                               icon: Icons.person_outline_rounded,
-                              onTap: () => context.push('/profile'),
-                            ),
-                          ],
+                              onTap: () => context.push('/profile')),
+                        ],
+                      ),
+                      const SizedBox(height: AppSpacing.lg),
+                      // One-tap "reorder your last order" — shown only when there
+                      // is a completed order to repeat (the highest-value shortcut
+                      // in a food app). Silent for guests / first-time users.
+                      const _ReorderShortcut(),
+                      Text(
+                        s.myStores,
+                        style: const TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.ink500,
                         ),
-                        const SizedBox(height: AppSpacing.lg),
-                        // One-tap "reorder your last order" — shown only when there
-                        // is a completed order to repeat (the highest-value shortcut
-                        // in a food app). Silent for guests / first-time users.
-                        const _ReorderShortcut(),
-                        Text(
-                          s.myStores,
-                          style: const TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w600,
-                            color: AppColors.ink500,
-                          ),
-                        ),
-                      ],
-                    ),
+                      ),
+                    ],
                   ),
                 ),
-                stores.when(
-                  loading: () => const SliverFillRemaining(
-                    child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
+              ),
+              stores.when(
+                loading: () => const SliverFillRemaining(
+                  child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
+                ),
+                error: (error, _) => SliverFillRemaining(
+                  child: _ErrorState(
+                    message: s.error,
+                    onRetry: () => ref.invalidate(myStoresProvider),
+                    retryLabel: s.retry,
                   ),
-                  error: (error, _) => SliverFillRemaining(
-                    child: _ErrorState(
-                      message: s.error,
-                      onRetry: () => ref.invalidate(myStoresProvider),
-                      retryLabel: s.retry,
-                    ),
-                  ),
-                  data: (list) => list.isEmpty
-                      ? SliverFillRemaining(hasScrollBody: false, child: _EmptyStores(s: s))
-                      : SliverPadding(
-                          padding: const EdgeInsets.fromLTRB(20, 4, 20, 120),
-                          sliver: SliverList.separated(
-                            itemCount: list.length,
-                            separatorBuilder: (_, _) => const Divider(
-                              height: 1,
-                              thickness: 1,
-                              indent: 88, // clears the icon, App Store-style
-                              color: AppColors.ink100,
-                            ),
-                            itemBuilder: (context, i) => StoreCard(
-                              store: list[i],
-                              onTap: () => context.push('/s/${list[i].token}'),
-                              onRemove: () async {
-                                await ref.read(myStoresRepositoryProvider).hide(list[i].token);
-                                ref.invalidate(myStoresProvider);
-                                if (context.mounted) {
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    SnackBar(
-                                      content: Text(s.storeRemoved),
-                                      behavior: SnackBarBehavior.floating,
-                                    ),
-                                  );
-                                }
-                              },
-                            ),
+                ),
+                data: (list) => list.isEmpty
+                    ? SliverFillRemaining(hasScrollBody: false, child: _EmptyStores(s: s))
+                    : SliverPadding(
+                        padding: const EdgeInsets.fromLTRB(20, 4, 20, 120),
+                        sliver: SliverList.separated(
+                          itemCount: list.length,
+                          separatorBuilder: (_, _) => const Divider(
+                            height: 1,
+                            thickness: 1,
+                            indent: 88, // clears the icon, App Store-style
+                            color: AppColors.ink100,
+                          ),
+                          itemBuilder: (context, i) => StoreCard(
+                            store: list[i],
+                            onTap: () => context.push('/s/${list[i].token}'),
+                            onRemove: () async {
+                              await ref.read(myStoresRepositoryProvider).hide(list[i].token);
+                              ref.invalidate(myStoresProvider);
+                              if (context.mounted) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(content: Text(s.storeRemoved), behavior: SnackBarBehavior.floating),
+                                );
+                              }
+                            },
                           ),
                         ),
-                ),
-              ],
-            ),
+                      ),
+              ),
+            ],
           ),
         ),
-        // The scanner is THE primary action — it is how every store gets here.
-        // Beside it, the neighbourhood map of registered stores (an app-level
-        // feature, not part of any store template — owner's request 2026-12-04).
-        floatingActionButton: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            FloatingActionButton(
-              heroTag: 'home-map',
-              onPressed: () => context.push('/map'),
-              backgroundColor: AppColors.ink900,
-              foregroundColor: Colors.white,
-              tooltip: s.mapTitle,
-              child: const Icon(Icons.map_outlined),
-            ),
-            const SizedBox(width: 12),
-            FloatingActionButton.extended(
-              heroTag: 'home-scan',
-              onPressed: () => context.push('/scan'),
-              backgroundColor: AppColors.ink900,
-              foregroundColor: Colors.white,
-              icon: const Icon(Icons.qr_code_scanner_rounded),
-              label: Text(s.scanQr),
-            ),
-          ],
-        ),
+      ),
+      // The scanner is THE primary action — it is how every store gets here.
+      // Beside it, the neighbourhood map of registered stores (an app-level
+      // feature, not part of any store template — owner's request 2026-12-04).
+      floatingActionButton: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          FloatingActionButton(
+            heroTag: 'home-map',
+            onPressed: () => context.push('/map'),
+            backgroundColor: AppColors.ink900,
+            foregroundColor: Colors.white,
+            tooltip: s.mapTitle,
+            child: const Icon(Icons.map_outlined),
+          ),
+          const SizedBox(width: 12),
+          FloatingActionButton.extended(
+            heroTag: 'home-scan',
+            onPressed: () => context.push('/scan'),
+            backgroundColor: AppColors.ink900,
+            foregroundColor: Colors.white,
+            icon: const Icon(Icons.qr_code_scanner_rounded),
+            label: Text(s.scanQr),
+          ),
+        ],
       ),
     );
   }
@@ -241,10 +230,9 @@ class _ReorderShortcut extends ConsumerWidget {
                       Text(
                         s.reorderLast,
                         style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                          color: Colors.white.withValues(alpha: 0.6),
-                        ),
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: Colors.white.withValues(alpha: 0.6)),
                       ),
                       const SizedBox(height: 2),
                       Text(
@@ -252,10 +240,7 @@ class _ReorderShortcut extends ConsumerWidget {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
-                          fontSize: 15.5,
-                          fontWeight: FontWeight.w700,
-                          color: Colors.white,
-                        ),
+                            fontSize: 15.5, fontWeight: FontWeight.w700, color: Colors.white),
                       ),
                       if (itemsLine.isNotEmpty) ...[
                         const SizedBox(height: 2),
@@ -318,7 +303,11 @@ class _EmptyStores extends StatelessWidget {
           const SizedBox(height: 16),
           Text(
             s.noStoresTitle,
-            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: AppColors.ink900),
+            style: const TextStyle(
+              fontSize: 16,
+              fontWeight: FontWeight.w600,
+              color: AppColors.ink900,
+            ),
           ),
           const SizedBox(height: 8),
           Text(
