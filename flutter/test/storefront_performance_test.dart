@@ -3,6 +3,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:wasla/core/localization/strings.dart';
+import 'package:wasla/core/widgets/app_image.dart';
 import 'package:wasla/features/stores/data/store_repository.dart';
 import 'package:wasla/features/stores/presentation/store_avatar.dart';
 import 'package:wasla/features/stores/domain/storefront.dart';
@@ -84,6 +85,42 @@ void main() {
       final resize = images.first.image as ResizeImage;
       expect(resize.width, isNotNull);
       expect(resize.width!, lessThanOrEqualTo(1600));
+    });
+  });
+
+  group('merchant art is kept on disk', () {
+    // A plain Image.network caches in memory only, and memory goes when the
+    // app closes: every cold start was re-fetching the home screen's logos
+    // and the store's cover from the server (measured at ~0.5 s each, which
+    // is distance to Paris, not bytes). AppImage is the only thing in the
+    // app that caches to disk, so these two must go through it.
+    testWidgets('a store logo is an AppImage, not a bare network image', (tester) async {
+      await tester.pumpWidget(host(const StoreAvatar(
+        name: 'Glow',
+        logoPath: 'stores/1/logo.jpg',
+        brandColor: '#111111',
+        size: 56,
+      )));
+
+      expect(find.byType(AppImage), findsOneWidget);
+    });
+
+    testWidgets('so is the cover', (tester) async {
+      await tester.pumpWidget(host(StorefrontHeader(
+        store: Storefront.fromJson({
+          'store': {'token': 'AAAA1111', 'name': 'Glow', 'cover': 'stores/1/cover.jpg'},
+          'configuration': const <String, dynamic>{},
+          'flow': const <dynamic>[],
+          'services': const <dynamic>[],
+          'staff': const <dynamic>[],
+          'branches': const <dynamic>[],
+        }),
+        s: const Strings(Locale('ar')),
+        brand: Colors.black,
+        onShare: () {},
+      )));
+
+      expect(find.byType(AppImage), findsWidgets);
     });
   });
 

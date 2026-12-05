@@ -23,6 +23,7 @@ class AppImage extends StatelessWidget {
     this.fit = BoxFit.cover,
     this.alignment = Alignment.center,
     this.error,
+    this.placeholder,
     this.placeholderColor,
   });
 
@@ -34,6 +35,11 @@ class AppImage extends StatelessWidget {
 
   /// Shown when there is no URL or the image fails to load.
   final Widget? error;
+
+  /// Shown on [placeholderColor] while the bytes arrive. A plain tint by
+  /// default; a store logo passes its monogram so the slot reads as the brand
+  /// rather than as an empty block.
+  final Widget? placeholder;
 
   /// The holding colour while the image decodes. Defaults to a warm neutral.
   final Color? placeholderColor;
@@ -57,8 +63,8 @@ class AppImage extends StatelessWidget {
         // Decode no larger than the slot needs (in device pixels), with a
         // little headroom for `cover` crops. Unbounded slots decode fully.
         final dpr = MediaQuery.devicePixelRatioOf(context);
-        final w = constraints.maxWidth.isFinite ? (constraints.maxWidth * dpr * 1.15).round() : null;
-        final h = constraints.maxHeight.isFinite ? (constraints.maxHeight * dpr * 1.15).round() : null;
+        final w = constraints.maxWidth.isFinite ? _cap(constraints.maxWidth * dpr * 1.15) : null;
+        final h = constraints.maxHeight.isFinite ? _cap(constraints.maxHeight * dpr * 1.15) : null;
         final target = w != null && h != null ? (w >= h ? w : null) : w;
         final targetH = w != null && h != null && h > w ? h : null;
 
@@ -72,7 +78,7 @@ class AppImage extends StatelessWidget {
             cacheHeight: targetH,
             frameBuilder: (context, child, frame, wasSynchronouslyLoaded) {
               if (wasSynchronouslyLoaded) return child;
-              return _fade(context, frame == null ? _fill(bg, null) : child);
+              return _fade(context, frame == null ? _fill(bg, placeholder) : child);
             },
             errorBuilder: (_, _, _) => _fill(bg, fallback),
           );
@@ -88,7 +94,7 @@ class AppImage extends StatelessWidget {
           fadeOutDuration: AppMotion.dur(context, AppMotion.fast),
           placeholderFadeInDuration: Duration.zero,
           useOldImageOnUrlChange: true,
-          placeholder: (_, _) => _fill(bg, null),
+          placeholder: (_, _) => _fill(bg, placeholder),
           errorWidget: (_, _, _) => _fill(bg, fallback),
           imageBuilder: alignment is Alignment
               ? null
@@ -112,6 +118,14 @@ class AppImage extends StatelessWidget {
         ),
         child: child,
       );
+
+  /// The widest a decode may be, in device pixels. A full-bleed cover on a
+  /// large phone asks for ~1700 px once the `cover` headroom is added, and a
+  /// 1700x800 decode holds about 5 MB of pixels for one photo. The cap costs
+  /// nothing visible and keeps a gallery of covers out of trouble.
+  static const _maxDecode = 1600;
+
+  static int _cap(double px) => px < _maxDecode ? px.round() : _maxDecode;
 
   Widget _fill(Color bg, Widget? child) =>
       Container(color: bg, alignment: Alignment.center, child: child);

@@ -3,46 +3,10 @@ import 'package:go_router/go_router.dart';
 
 import '../../../core/localization/strings.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/widgets/app_image.dart';
 import '../domain/map_targets.dart';
 import '../domain/storefront.dart';
 import 'store_avatar.dart';
-
-/// ============================================================================
-/// THE STOREFRONT HEADER
-///
-///   ┌──────────────────────────────┐
-///   │  ‹            cover      ↗   │
-///   │                              │
-///   │  ┌────┐                      │   logo straddles the seam
-///   ╰──┤LOGO├──────────────────────╯
-///      └────┘
-///      جلو بيوتي ✓
-///      الرياض · شارع العليا
-///      [نساء فقط] [● مفتوح الآن]
-///      وصف المتجر…
-///      🕐 الأحد-السبت    📍 الموقع
-///
-/// LAYOUT NOTE — this is why the pieces used to overlap:
-///
-/// The obvious way to make the sheet ride up over the cover is
-/// `Transform.translate`, but a Transform moves only the PAINT, never the
-/// layout. Stacking three of them made every element paint 28px higher than
-/// the space it still occupied, so the reserved gaps and the visible content
-/// drifted apart and collided.
-///
-/// Instead: ONE Stack. The sheet is placed with real top padding so its layout
-/// genuinely starts inside the cover, and the logo is `Positioned` so it
-/// straddles the seam without affecting anyone's size. Layout and paint agree,
-/// so nothing can overlap.
-/// ============================================================================
-/// Physical pixels the cover actually needs — capped so a 4000px upload
-/// from before server-side shrinking never costs a 4000px decode.
-int _coverDecodeWidth(BuildContext context) {
-  final logical = MediaQuery.maybeSizeOf(context)?.width ?? 430;
-  final ratio = MediaQuery.maybeDevicePixelRatioOf(context) ?? 2.0;
-
-  return (logical * ratio).clamp(320, 1600).round();
-}
 
 class StorefrontHeader extends StatelessWidget {
   const StorefrontHeader({
@@ -174,14 +138,16 @@ class _Cover extends StatelessWidget {
         if (coverUrl == null)
           ColoredBox(color: brand)
         else
-          Image.network(
-            coverUrl,
+          // Through AppImage: the cover is the heaviest image in the app and
+          // a plain Image.network only caches it in memory, so every cold
+          // start fetched it again. AppImage keeps it on disk and decodes it
+          // at the size of its slot — the freeze on opening a storefront
+          // traced to decoding the full-resolution cover during the push.
+          AppImage(
+            url: coverUrl,
             fit: BoxFit.cover,
-            // The freeze on opening a storefront traced to decoding the
-            // full-resolution cover during the push animation. Decode at
-            // (at most) the screen's physical width instead.
-            cacheWidth: _coverDecodeWidth(context),
-            errorBuilder: (_, _, _) => ColoredBox(color: brand),
+            placeholderColor: brand,
+            error: ColoredBox(color: brand),
           ),
 
         // Scrim so the controls stay legible over any photo.

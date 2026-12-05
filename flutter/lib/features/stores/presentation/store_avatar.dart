@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../core/config/env.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/widgets/app_image.dart';
 
 /// Parse a merchant's `#RRGGBB` into a Color, falling back to ink.
 ///
@@ -69,20 +70,23 @@ class StoreAvatar extends StatelessWidget {
         height: size,
         child: url == null
             ? _Monogram(name: name, brand: brand, size: size, inverted: inverted)
-            : Image.network(
-                url,
+            // Through AppImage, so the logo is kept on DISK: these tiles
+            // sit on the home screen, and a plain Image.network only caches
+            // in memory, which is dropped when the app closes. Every cold
+            // start was re-fetching them (measured: ~0.5 s each, and the
+            // time is distance to the server, not bytes).
+            //
+            // It also decodes at the rendered size rather than the file's —
+            // a merchant logo arrives at hundreds of px, and decoding the
+            // original on the UI thread during navigation is visible jank.
+            : AppImage(
+                url: url,
                 fit: BoxFit.cover,
-                // Decode at the rendered size, not the file's. A merchant
-                // logo arrives at hundreds of px; decoding the original on
-                // the UI thread during navigation is visible jank.
-                cacheWidth: (size *
-                        (MediaQuery.maybeDevicePixelRatioOf(context) ?? 2.0))
-                    .round(),
-                errorBuilder: (_, _, _) =>
-                    _Monogram(name: name, brand: brand, size: size, inverted: inverted),
-                loadingBuilder: (context, child, progress) => progress == null
-                    ? child
-                    : _Monogram(name: name, brand: brand, size: size, inverted: inverted),
+                placeholderColor: brand,
+                // The monogram holds the slot while the logo arrives and
+                // stands in for good if it never does, exactly as before.
+                placeholder: _Monogram(name: name, brand: brand, size: size, inverted: inverted),
+                error: _Monogram(name: name, brand: brand, size: size, inverted: inverted),
               ),
       ),
     );
