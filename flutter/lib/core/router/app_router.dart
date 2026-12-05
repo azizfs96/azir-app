@@ -1,5 +1,5 @@
 import 'package:flutter/foundation.dart';
-import 'package:flutter/widgets.dart' show CurvedAnimation, Curves, FadeTransition, ScaleTransition, Tween;
+import 'package:flutter/widgets.dart' show CurvedAnimation, Curves, Offset, SlideTransition, Tween;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:latlong2/latlong.dart' show LatLng;
@@ -138,20 +138,21 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         path: '/orders',
         pageBuilder: (context, state) => tabAwarePage(state, const OrdersScreen()),
       ),
-      // The neighbourhood stores map. It is a full-screen dark layer, not a
-      // "next page", so it fades in with a slight scale instead of sliding.
+      // The neighbourhood stores map. It is a full-screen layer over the
+      // home, not a "next page": it rises from the bottom like a sheet and
+      // drops back down on close (owner's pick, option 1).
       GoRoute(
         path: '/map',
         pageBuilder: (context, state) => CustomTransitionPage<void>(
           key: state.pageKey,
           child: const StoresMapScreen(),
-          transitionDuration: const Duration(milliseconds: 320),
-          reverseTransitionDuration: const Duration(milliseconds: 260),
+          transitionDuration: const Duration(milliseconds: 380),
+          reverseTransitionDuration: const Duration(milliseconds: 300),
           transitionsBuilder: (context, animation, secondaryAnimation, child) {
             final curve = CurvedAnimation(parent: animation, curve: Curves.easeOutCubic, reverseCurve: Curves.easeInCubic);
-            return FadeTransition(
-              opacity: curve,
-              child: ScaleTransition(scale: Tween(begin: 0.96, end: 1.0).animate(curve), child: child),
+            return SlideTransition(
+              position: Tween(begin: const Offset(0, 1), end: Offset.zero).animate(curve),
+              child: child,
             );
           },
         ),

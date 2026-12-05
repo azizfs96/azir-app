@@ -389,13 +389,18 @@ class _StoresMapScreenState extends ConsumerState<StoresMapScreen> {
                     onStyleLoadedListener: _onStyleLoaded,
                   ),
           ),
-          // The design's top shade.
+          // The design's top shade. The map opens as a sheet from the bottom,
+          // so a quick swipe down across this band closes it again.
           Positioned(
             top: 0,
             left: 0,
             right: 0,
             height: 150,
-            child: IgnorePointer(
+            child: GestureDetector(
+              behavior: HitTestBehavior.translucent,
+              onVerticalDragEnd: (d) {
+                if ((d.primaryVelocity ?? 0) > 500 && context.canPop()) context.pop();
+              },
               child: DecoratedBox(
                 decoration: BoxDecoration(
                   gradient: LinearGradient(
