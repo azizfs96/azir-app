@@ -138,9 +138,12 @@ class _StoresMapScreenState extends ConsumerState<StoresMapScreen> with TickerPr
     reverseDuration: const Duration(milliseconds: 300),
   );
 
-  /// Drives the second stage: its parts slide in from the start edge rather
-  /// than simply being there, the way the reference slips its new buttons in.
-  late final AnimationController _stage2 = AnimationController(vsync: this, duration: const Duration(milliseconds: 460));
+  /// Drives the second stage. Timed off the reference's Call button, frame
+  /// by frame: the row first slides aside to open the gap (~170 ms), and only
+  /// then does the newcomer come up, fading in over ~300 ms — one unhurried
+  /// event, not a flick. Four picks arriving 110 ms apart after the panel has
+  /// finished growing need a second to play out, which is the point.
+  late final AnimationController _stage2 = AnimationController(vsync: this, duration: const Duration(milliseconds: 1000));
 
   final _sheetKey = GlobalKey();
 
@@ -1082,7 +1085,8 @@ class _StoreSheet extends StatelessWidget {
                       padding: const EdgeInsets.only(top: 14),
                       child: _SlideIn(
                         animation: stage,
-                        start: 0,
+                        // Nothing stirs until the panel has finished growing.
+                        start: 0.28,
                         child: Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
@@ -1111,7 +1115,9 @@ class _StoreSheet extends StatelessWidget {
                           for (var i = 0; i < store.featured.take(4).length; i++)
                             _SlideIn(
                               animation: stage,
-                              start: 0.1 + i * 0.08,
+                              // 110 ms between one pick and the next, so each
+                              // one registers as its own arrival.
+                              start: 0.32 + i * 0.11,
                               child: _Pick(product: store.featured[i], s: s, onAdd: () => onAdd(store.featured[i]), onOpen: onEnter),
                             ),
                         ],
@@ -1134,21 +1140,31 @@ class _SlideIn extends StatelessWidget {
   const _SlideIn({required this.animation, required this.start, required this.child});
 
   final Animation<double> animation;
+
+  /// Where this part's own window opens, as a fraction of the stage; each
+  /// part then takes 300 ms of it, as the reference's newcomer does.
   final double start;
   final Widget child;
 
   @override
   Widget build(BuildContext context) {
     final rtl = Directionality.of(context) == TextDirection.rtl;
-    final curved = CurvedAnimation(
+    final end = (start + 0.3).clamp(0.0, 1.0);
+    final fade = CurvedAnimation(
       parent: animation,
-      curve: Interval(start, (start + 0.6).clamp(0.0, 1.0), curve: Curves.easeOutCubic),
+      curve: Interval(start, end, curve: Curves.easeOut),
+    );
+    final slide = CurvedAnimation(
+      parent: animation,
+      curve: Interval(start, end, curve: Curves.easeOutCubic),
     );
     return AnimatedBuilder(
-      animation: curved,
+      animation: animation,
       builder: (context, child) => Opacity(
-        opacity: curved.value,
-        child: Transform.translate(offset: Offset((rtl ? 46 : -46) * (1 - curved.value), 0), child: child),
+        opacity: fade.value,
+        // A short settle, not a dash: the reference's newcomer barely moves,
+        // it is the gap around it that was opened first.
+        child: Transform.translate(offset: Offset((rtl ? 28 : -28) * (1 - slide.value), 0), child: child),
       ),
       child: child,
     );

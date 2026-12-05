@@ -120,7 +120,11 @@ void main() {
         distanceKm: 1.2,
         isOpen: true,
         prepMinutes: 25,
-        featured: const [NearbyProduct(id: 7, name: 'حليب', price: 8.5)],
+        featured: const [
+          NearbyProduct(id: 7, name: 'حليب', price: 8.5),
+          NearbyProduct(id: 8, name: 'خبز', price: 3.25),
+          NearbyProduct(id: 9, name: 'بيض', price: 12),
+        ],
       ),
     ]);
     await selectFirstStore(tester);
@@ -129,10 +133,20 @@ void main() {
     final landed = tester.getTopLeft(find.text(name)).dy;
     expect(find.text('الأكثر طلبًا'), findsNothing, reason: 'the panel arrives with its first half only');
 
-    await tester.pump(const Duration(milliseconds: 820));
+    // Part way through the stage the first pick has settled while the last
+    // is still on its way: each one is its own arrival, not one burst.
+    await tester.pump(const Duration(milliseconds: 800)); // the beat elapses
+    await tester.pump(const Duration(milliseconds: 520)); // mid-stage
+    final firstMid = tester.getTopLeft(find.text('8.50 ر.س')).dx;
+    final lastMid = tester.getTopLeft(find.text('12.00 ر.س')).dx;
+
     await tester.pumpAndSettle();
+    final firstEnd = tester.getTopLeft(find.text('8.50 ر.س')).dx;
+    final lastEnd = tester.getTopLeft(find.text('12.00 ر.س')).dx;
+    expect((firstMid - firstEnd).abs(), lessThan(3), reason: 'the first pick had all but arrived');
+    expect(lastMid - lastEnd, greaterThan(4 * (firstMid - firstEnd).abs()), reason: 'the last was still well behind it');
+
     expect(find.text('الأكثر طلبًا'), findsOneWidget, reason: 'the second stage arrived');
-    expect(find.text('8.50 ر.س'), findsOneWidget);
     expect(tester.getTopLeft(find.text(name)).dy, lessThan(landed), reason: 'the panel grew upwards from the bottom edge');
   });
 }
