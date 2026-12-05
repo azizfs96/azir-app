@@ -13,10 +13,10 @@ Page<void> tabAwarePage(GoRouterState state, Widget child) => state.extra == kTa
 
 /// Rises from the bottom edge instead of sliding in from the side.
 ///
-/// Used by the stores map, and by a storefront opened FROM that map: the
-/// details card came up from the bottom, so the store it leads to has to keep
-/// travelling the same way. A sideways push there reads as a different place
-/// rather than the next step.
+/// Used by a storefront opened FROM the stores map: the details card came up
+/// from the bottom, so the store it leads to has to keep travelling the same
+/// way. A sideways push there reads as a different place rather than the next
+/// step. The map screen itself opens with no transition — see its route.
 Page<void> bottomUpPage(GoRouterState state, Widget child) => CustomTransitionPage<void>(
       key: state.pageKey,
       child: child,

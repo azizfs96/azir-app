@@ -148,12 +148,14 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         path: '/orders',
         pageBuilder: (context, state) => tabAwarePage(state, const OrdersScreen()),
       ),
-      // The neighbourhood stores map. It is a full-screen layer over the
-      // home, not a "next page": it rises from the bottom like a sheet and
-      // drops back down on close (owner's pick, option 1).
+      // The neighbourhood stores map: a full-screen layer over the home.
       GoRoute(
         path: '/map',
-        pageBuilder: (context, state) => bottomUpPage(state, const StoresMapScreen()),
+        // The map itself opens with no transition at all (the owner's call,
+        // 2026-12-05): the slide-up delayed a screen that is already slow to
+        // paint, and the home button it comes from is not a panel. The store
+        // reached FROM the map still rises, because its card does.
+        pageBuilder: (context, state) => NoTransitionPage<void>(key: state.pageKey, child: const StoresMapScreen()),
       ),
       GoRoute(
         path: '/orders/:id',
