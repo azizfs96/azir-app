@@ -362,6 +362,29 @@ class Strings {
 
   /// Home: the customer's previously ordered products (Figma "Order Again").
   String get groceryOrderAgain => _('اطلب مرة ثانية', 'Order again');
+
+  // The stores map (Figma "Supermarket – Stores 3D Map").
+  String get mapTitle => _('خريطة الحي', 'Neighbourhood map');
+  String get mapYourLocation => _('موقعك الحالي', 'Your location');
+  String get mapPickLocation => _('حدد موقعك', 'Set your location');
+  String get mapAll => _('الكل', 'All');
+  String mapStoresNearYou(int n) => _('$n متجر في حيّك', '$n stores near you');
+  String get mapShopFromStore => _('تسوق من المتجر', 'Shop this store');
+  String mapOpenUntil(String time) => _('مفتوح حتى $time', 'Open until $time');
+  String get mapOpenNow => _('مفتوح الآن', 'Open now');
+  String get mapClosedNow => _('مغلق الآن', 'Closed now');
+  String mapDeliveryMinutes(int minutes) => _('توصيل $minutes د', 'Delivery $minutes min');
+  String mapKm(double km) => _('${km.toStringAsFixed(1)} كم', '${km.toStringAsFixed(1)} km');
+  String get mapNoStores => _('لا توجد متاجر مسجلة قريبة منك بعد', 'No registered stores near you yet');
+  String get mapLoadFailed => _('تعذر تحميل المتاجر', 'Could not load the stores');
+  String get mapToggle3d => _('3D', '3D');
+  String get mapToggle2d => _('2D', '2D');
+  String mapTypeLabel(String type) => switch (type) {
+        'supermarket' => _('سوبرماركت', 'Supermarkets'),
+        'restaurant' => _('مطاعم', 'Restaurants'),
+        'beauty_wellness' => _('صالونات وتجميل', 'Beauty & wellness'),
+        _ => type,
+      };
   String get groceryDeliverTo => _('التوصيل إلى', 'Deliver to');
   String get groceryChooseLocation => _('حدد موقع التوصيل', 'Set delivery location');
   String groceryCategoriesSummary(int categories, int products) =>

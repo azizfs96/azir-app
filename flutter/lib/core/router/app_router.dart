@@ -13,6 +13,7 @@ import '../../features/menu/cart_screen.dart';
 import '../../features/grocery/grocery_categories_screen.dart';
 import '../../features/grocery/grocery_category_screen.dart';
 import '../../features/menu/order_repository.dart';
+import '../../features/stores/presentation/stores_map_screen.dart';
 import '../../features/menu/order_status_screen.dart';
 import '../../features/menu/orders_screen.dart';
 import '../../features/menu/invoice_screen.dart';
@@ -135,6 +136,11 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/orders',
         pageBuilder: (context, state) => tabAwarePage(state, const OrdersScreen()),
+      ),
+      // The neighbourhood stores map (Figma "Supermarket – Stores 3D Map").
+      GoRoute(
+        path: '/map',
+        builder: (context, state) => const StoresMapScreen(),
       ),
       GoRoute(
         path: '/orders/:id',

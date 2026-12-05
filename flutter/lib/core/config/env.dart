@@ -37,6 +37,10 @@ class Env {
   /// Where test builds look up the live API address (empty = disabled).
   static const discoveryUrl = String.fromEnvironment('WASLA_DISCOVERY_URL', defaultValue: '');
 
+  /// Mapbox public token for the stores map (`--dart-define=MAPBOX_TOKEN=pk.…`,
+  /// kept in `.local/mapbox.env`, never in the repo). Empty = map disabled.
+  static const mapboxToken = String.fromEnvironment('MAPBOX_TOKEN', defaultValue: '');
+
   static const webUrl = String.fromEnvironment(
     'WASLA_WEB_URL',
     defaultValue: 'https://wasla.sa',

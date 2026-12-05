@@ -59,6 +59,7 @@ dependencies:
   flutter_localizations:
     sdk: flutter
   cached_network_image: ^4.0.7
+  mapbox_maps_flutter: ^3.36.1
 
 dev_dependencies:
   flutter_test:

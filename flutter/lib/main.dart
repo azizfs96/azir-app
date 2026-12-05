@@ -8,6 +8,8 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_web_plugins/url_strategy.dart';
 
+import 'package:mapbox_maps_flutter/mapbox_maps_flutter.dart' show MapboxOptions;
+
 import 'core/config/env.dart';
 import 'core/localization/strings.dart';
 import 'core/network/api_client.dart' show sessionExpired;
@@ -26,6 +28,10 @@ Future<void> main() async {
   await Env.loadOverride();
   // Test builds: look up the live address in the background; no-op otherwise.
   unawaited(Env.discover());
+  // The stores map (Mapbox). Without a token the map screen shows a notice.
+  if (Env.mapboxToken.isNotEmpty) {
+    MapboxOptions.setAccessToken(Env.mapboxToken);
+  }
 
   // On the web, use real URL paths (azir.sa/s/TOKEN) instead of hash routing
   // (azir.sa/#/s/TOKEN). Without this the customer link never reaches the
