@@ -99,6 +99,11 @@ const _cardGrey = Color(0xFF9B9DA0);
 const _cardRed = Color(0xFFFF6B6B);
 const _cardGreen = Color(0xFF189F64);
 
+/// How much of the room under the details card is kept. The card used to
+/// clear the home indicator entirely; the owner wanted it 80% closer to the
+/// bottom edge.
+const _cardBottomGap = 0.2;
+
 class _StoresMapScreenState extends ConsumerState<StoresMapScreen> with TickerProviderStateMixin {
   // Riyadh, until the customer has confirmed a location.
   static const _fallbackLat = 24.7136;
@@ -922,8 +927,11 @@ class _StoreSheet extends StatelessWidget {
     ];
 
     return Padding(
-      // Floating, not edge to edge: the map shows through on every side.
-      padding: EdgeInsets.fromLTRB(10, 0, 10, bottomSafe + 10),
+      // Floating, not edge to edge: the map shows through on every side. The
+      // gap under the card is a fifth of the safe area plus its own margin
+      // (the owner asked for 80% of it back, 2026-12-05), so the card sits
+      // low over the home indicator — nothing tappable reaches that far down.
+      padding: EdgeInsets.fromLTRB(10, 0, 10, (bottomSafe + 10) * _cardBottomGap),
       child: DecoratedBox(
         // The shadow lives outside the clip, which would swallow it.
         decoration: BoxDecoration(
