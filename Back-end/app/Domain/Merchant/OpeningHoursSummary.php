@@ -3,6 +3,7 @@
 namespace App\Domain\Merchant;
 
 use App\Models\Branch;
+use Carbon\CarbonInterface;
 
 /**
  * Turns a week of branch_schedules into one readable line.
@@ -103,6 +104,23 @@ class OpeningHoursSummary
      */
     public static function isBranchOpenNow(Branch $branch, ?string $timezone = null): bool
     {
+        return self::currentShiftEnd($branch, $timezone) !== null;
+    }
+
+    /**
+     * "2:00 ص" — when the shift the branch is currently in ends, in its own
+     * timezone; null when it is closed right now.
+     */
+    public static function closesAt(Branch $branch, string $locale = 'ar', ?string $timezone = null): ?string
+    {
+        $end = self::currentShiftEnd($branch, $timezone);
+
+        return $end === null ? null : self::formatTime($end->format('H:i'), $locale);
+    }
+
+    /** The end of the shift the branch is in right now, or null when closed. */
+    private static function currentShiftEnd(Branch $branch, ?string $timezone = null): ?CarbonInterface
+    {
         // The caller (Store::isOpenNow) passes the store's timezone so this
         // never lazy-loads branch->store (a LazyLoadingViolation outside
         // production, an N+1 inside it).
@@ -130,11 +148,11 @@ class OpeningHoursSummary
                 }
 
                 if ($now->betweenIncluded($opens, $closes)) {
-                    return true;
+                    return $closes;
                 }
             }
         }
 
-        return false;
+        return null;
     }
 }

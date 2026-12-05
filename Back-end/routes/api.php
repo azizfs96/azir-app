@@ -4,35 +4,42 @@ use App\Http\Controllers\Api\V1\Admin\MerchantController as AdminMerchantControl
 use App\Http\Controllers\Api\V1\Admin\MetricsController;
 use App\Http\Controllers\Api\V1\Auth\DriverAuthController;
 use App\Http\Controllers\Api\V1\Auth\MerchantAuthController;
-use App\Http\Controllers\Api\V1\Customer\DeliveryQuoteController;
-use App\Http\Controllers\Api\V1\Driver\DriverOrderController;
-use App\Http\Controllers\Api\V1\Merchant\DriverController;
-use App\Http\Controllers\Api\V1\Merchant\CatalogLibraryController;
-use App\Http\Controllers\Api\V1\Merchant\GroceryDashboardController;
 use App\Http\Controllers\Api\V1\Auth\OtpController;
 use App\Http\Controllers\Api\V1\Customer\AddressController;
 use App\Http\Controllers\Api\V1\Customer\BookingController;
-use App\Http\Controllers\Api\V1\Customer\OrderController as CustomerOrderController;
+use App\Http\Controllers\Api\V1\Customer\CarController;
+use App\Http\Controllers\Api\V1\Customer\DeliveryQuoteController;
+use App\Http\Controllers\Api\V1\Customer\DeviceTokenController;
 use App\Http\Controllers\Api\V1\Customer\MyStoresController;
+use App\Http\Controllers\Api\V1\Customer\NotificationController;
+use App\Http\Controllers\Api\V1\Customer\OrderController as CustomerOrderController;
+use App\Http\Controllers\Api\V1\Customer\ProfileController;
+use App\Http\Controllers\Api\V1\Driver\DriverOrderController;
 use App\Http\Controllers\Api\V1\Merchant\BookingController as MerchantBookingController;
-use App\Http\Controllers\Api\V1\Merchant\OrderController as MerchantOrderController;
 use App\Http\Controllers\Api\V1\Merchant\BranchController;
+use App\Http\Controllers\Api\V1\Merchant\CatalogLibraryController;
 use App\Http\Controllers\Api\V1\Merchant\CustomerController;
 use App\Http\Controllers\Api\V1\Merchant\DashboardController;
+use App\Http\Controllers\Api\V1\Merchant\DriverController;
+use App\Http\Controllers\Api\V1\Merchant\GroceryDashboardController;
 use App\Http\Controllers\Api\V1\Merchant\MediaController;
+use App\Http\Controllers\Api\V1\Merchant\MenuCategoryController;
+use App\Http\Controllers\Api\V1\Merchant\MenuItemController;
 use App\Http\Controllers\Api\V1\Merchant\OnboardingController;
+use App\Http\Controllers\Api\V1\Merchant\OrderController as MerchantOrderController;
 use App\Http\Controllers\Api\V1\Merchant\PopupController;
 use App\Http\Controllers\Api\V1\Merchant\QrController;
 use App\Http\Controllers\Api\V1\Merchant\ServiceCategoryController;
 use App\Http\Controllers\Api\V1\Merchant\ServiceController;
 use App\Http\Controllers\Api\V1\Merchant\SettingsController;
-use App\Http\Controllers\Api\V1\Merchant\MenuCategoryController;
-use App\Http\Controllers\Api\V1\Merchant\MenuItemController;
 use App\Http\Controllers\Api\V1\Merchant\StaffController;
 use App\Http\Controllers\Api\V1\Merchant\TimeOffController;
 use App\Http\Controllers\Api\V1\PublicApi\AvailabilityController;
 use App\Http\Controllers\Api\V1\PublicApi\DeepLinkController;
+use App\Http\Controllers\Api\V1\PublicApi\NearbyStoresController;
+use App\Http\Controllers\Api\V1\PublicApi\SmartListController;
 use App\Http\Controllers\Api\V1\PublicApi\StoreController;
+use App\Http\Controllers\Api\V1\PublicApi\StoreItemsController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -49,9 +56,12 @@ use Illuminate\Support\Facades\Route;
 |   admin     — role:admin.
 |
 | NOTE ON WHAT IS DELIBERATELY ABSENT (spec §46):
-|   There is no GET /stores, no /search, no /nearby, no /categories, and no
-|   /merchants listing for customers. Wasla is not a marketplace, and the
-|   missing routes are the enforcement — not a filter someone can remove.
+|   There is no GET /stores, no /search, no /categories, and no /merchants
+|   listing for customers. Wasla is not a marketplace, and the missing routes
+|   are the enforcement — not a filter someone can remove.
+|   ONE exception, added on the owner's decision (2026-12-04): GET /stores/nearby
+|   feeds the app's neighbourhood map of registered stores (a browse-by-
+|   location surface, no free-text search).
 |
 */
 
@@ -77,15 +87,18 @@ Route::get('/health', fn () => response()->json([
 
 Route::middleware('throttle:60,1')->group(function (): void {
     // THE QR RESOLUTION ENDPOINT. This is what a scan hits.
+    // The stores map (owner's request, 2026-12-04). Declared before
+    // /stores/{token} so "nearby" is never read as a store code.
+    Route::get('/stores/nearby', NearbyStoresController::class);
     Route::get('/stores/{token}', [StoreController::class, 'show']);
     Route::get('/stores/{token}/services', [StoreController::class, 'services']);
     // Supermarket products, paged (the storefront payload carries no items).
-    Route::get('/stores/{token}/items', \App\Http\Controllers\Api\V1\PublicApi\StoreItemsController::class);
+    Route::get('/stores/{token}/items', StoreItemsController::class);
     Route::get('/stores/{token}/availability', [AvailabilityController::class, 'index']);
 
     // Supermarket AI shopping list: one model call per list, matched against
     // the store's own products. Tighter limit — it costs money per call.
-    Route::post('/stores/{token}/smart-list', \App\Http\Controllers\Api\V1\PublicApi\SmartListController::class)
+    Route::post('/stores/{token}/smart-list', SmartListController::class)
         ->middleware('throttle:smart-list');
 
     // Deferred deep linking — surviving the App Store round trip (§7).
@@ -129,7 +142,7 @@ Route::prefix('auth')->group(function (): void {
 
 Route::middleware(['auth:sanctum', 'role:customer'])->group(function (): void {
     // My Stores — the home screen, and the ONLY discovery surface (§5, §46).
-    Route::get('/me', [\App\Http\Controllers\Api\V1\Customer\ProfileController::class, 'me']);
+    Route::get('/me', [ProfileController::class, 'me']);
     Route::get('/me/stores', [MyStoresController::class, 'index']);
     Route::post('/me/stores', [MyStoresController::class, 'store']);
     Route::delete('/me/stores/{token}', [MyStoresController::class, 'destroy']);
@@ -141,17 +154,17 @@ Route::middleware(['auth:sanctum', 'role:customer'])->group(function (): void {
     Route::delete('/me/addresses/{id}', [AddressController::class, 'destroy']);
 
     // Saved cars for curbside pickup ("من السيارة").
-    Route::get('/me/cars', [\App\Http\Controllers\Api\V1\Customer\CarController::class, 'index']);
-    Route::post('/me/cars', [\App\Http\Controllers\Api\V1\Customer\CarController::class, 'store']);
-    Route::delete('/me/cars/{id}', [\App\Http\Controllers\Api\V1\Customer\CarController::class, 'destroy']);
+    Route::get('/me/cars', [CarController::class, 'index']);
+    Route::post('/me/cars', [CarController::class, 'store']);
+    Route::delete('/me/cars/{id}', [CarController::class, 'destroy']);
 
     // The in-app inbox.
-    Route::get('/me/notifications', [\App\Http\Controllers\Api\V1\Customer\NotificationController::class, 'index']);
-    Route::post('/me/notifications/{id}/read', [\App\Http\Controllers\Api\V1\Customer\NotificationController::class, 'read']);
+    Route::get('/me/notifications', [NotificationController::class, 'index']);
+    Route::post('/me/notifications/{id}/read', [NotificationController::class, 'read']);
 
     // Push registrations (FCM).
-    Route::post('/me/device-tokens', [\App\Http\Controllers\Api\V1\Customer\DeviceTokenController::class, 'store']);
-    Route::delete('/me/device-tokens', [\App\Http\Controllers\Api\V1\Customer\DeviceTokenController::class, 'destroy']);
+    Route::post('/me/device-tokens', [DeviceTokenController::class, 'store']);
+    Route::delete('/me/device-tokens', [DeviceTokenController::class, 'destroy']);
 
     Route::get('/bookings', [BookingController::class, 'index']);
     Route::get('/bookings/{id}', [BookingController::class, 'show']);
@@ -186,8 +199,8 @@ Route::prefix('driver')
         Route::post('/orders/{id}/claim', [DriverOrderController::class, 'claim']);
         Route::post('/orders/{id}/status', [DriverOrderController::class, 'updateStatus']);
         Route::post('/location', [DriverOrderController::class, 'location'])->middleware('throttle:120,1');
-        Route::post('/device-tokens', [\App\Http\Controllers\Api\V1\Customer\DeviceTokenController::class, 'store']);
-        Route::delete('/device-tokens', [\App\Http\Controllers\Api\V1\Customer\DeviceTokenController::class, 'destroy']);
+        Route::post('/device-tokens', [DeviceTokenController::class, 'store']);
+        Route::delete('/device-tokens', [DeviceTokenController::class, 'destroy']);
     });
 
 /*
