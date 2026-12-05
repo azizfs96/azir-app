@@ -79,7 +79,7 @@ class NearbyStore {
   /// The deepest discount among the store's live products, if any.
   final int? discountPercent;
 
-  /// The merchant's top picks (≤ 4), for the card's "most ordered" strip.
+  /// The merchant's top picks (≤ 5), for the card's "most ordered" strip.
   final List<NearbyProduct> featured;
   final double distanceKm;
   final double latitude;
@@ -146,6 +146,9 @@ const kNearbyWideRadiusKm = 30.0;
 /// says "the stores nearest you" instead of claiming they are around the
 /// corner.
 const kNeighbourhoodKm = 5.0;
+
+/// How many of a store's top picks the map's details card shows.
+const kCardPicks = 5;
 
 final nearbyStoresProvider = FutureProvider.autoDispose.family<List<NearbyStore>, NearbyQuery>((ref, q) async {
   final api = ref.watch(apiClientProvider);

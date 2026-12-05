@@ -84,7 +84,7 @@ class NearbyStoresTest extends TestCase
         $first = $this->getJson('/api/v1/stores/nearby?lat=24.8090&lng=46.6090')->assertOk()->json('data.0');
 
         $this->assertSame(50, $first['discount_percent'], 'the deepest live discount, inactive products ignored');
-        $this->assertCount(4, $first['featured'], 'capped top picks');
+        $this->assertCount(5, $first['featured'], 'capped top picks (six are featured)');
         $this->assertSame('حليب', $first['featured'][0]['name']);
         $this->assertEquals(8, $first['featured'][0]['price']);
     }

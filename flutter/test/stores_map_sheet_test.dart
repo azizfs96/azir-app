@@ -109,7 +109,7 @@ void main() {
     expect(tester.getTopLeft(find.text('عرض كقائمة')).dy, barBefore);
   });
 
-  testWidgets('the panel lands compact, then a beat later grows and brings the top picks', (tester) async {
+  testWidgets('the card arrives at its full height and only the picks glide in', (tester) async {
     await pump(tester, stores: [
       NearbyStore(
         token: 'MKT',
@@ -124,30 +124,34 @@ void main() {
           NearbyProduct(id: 7, name: 'حليب', price: 8.5),
           NearbyProduct(id: 8, name: 'خبز', price: 3.25),
           NearbyProduct(id: 9, name: 'بيض', price: 12),
+          NearbyProduct(id: 10, name: 'أرز', price: 25),
+          NearbyProduct(id: 11, name: 'زيت', price: 31.75),
         ],
       ),
     ]);
     await selectFirstStore(tester);
-    await tester.pumpAndSettle();
 
+    // Every part is in place from the first frame — the picks' row included,
+    // so the card never resizes.
+    expect(find.text('الأكثر طلبًا'), findsOneWidget, reason: 'the card arrives finished, not half built');
+    expect(find.textContaining('ر.س'), findsNWidgets(5), reason: 'all five picks hold their space');
+
+    await tester.pump(const Duration(milliseconds: 560)); // just landed
     final landed = tester.getTopLeft(find.text(name)).dy;
-    expect(find.text('الأكثر طلبًا'), findsNothing, reason: 'the panel arrives with its first half only');
 
-    // Part way through the stage the first pick has settled while the last
-    // is still on its way: each one is its own arrival, not one burst.
-    await tester.pump(const Duration(milliseconds: 800)); // the beat elapses
-    await tester.pump(const Duration(milliseconds: 520)); // mid-stage
+    // Part way through, the first pick has settled while the last is still on
+    // its way: each one is its own arrival, not one burst.
+    await tester.pump(const Duration(milliseconds: 280));
     final firstMid = tester.getTopLeft(find.text('8.50 ر.س')).dx;
-    final lastMid = tester.getTopLeft(find.text('12.00 ر.س')).dx;
+    final lastMid = tester.getTopLeft(find.text('31.75 ر.س')).dx;
 
     await tester.pumpAndSettle();
     final firstEnd = tester.getTopLeft(find.text('8.50 ر.س')).dx;
-    final lastEnd = tester.getTopLeft(find.text('12.00 ر.س')).dx;
+    final lastEnd = tester.getTopLeft(find.text('31.75 ر.س')).dx;
     expect((firstMid - firstEnd).abs(), lessThan(3), reason: 'the first pick had all but arrived');
     expect(lastMid - lastEnd, greaterThan(4 * (firstMid - firstEnd).abs()), reason: 'the last was still well behind it');
 
-    expect(find.text('الأكثر طلبًا'), findsOneWidget, reason: 'the second stage arrived');
-    expect(tester.getTopLeft(find.text(name)).dy, lessThan(landed), reason: 'the panel grew upwards from the bottom edge');
+    expect(tester.getTopLeft(find.text(name)).dy, landed, reason: 'the card held its height throughout');
   });
 }
 

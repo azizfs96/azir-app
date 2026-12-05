@@ -30,7 +30,7 @@ class NearbyStoresController extends Controller
     public const LIMIT = 80;
 
     /** Top picks shown on the selected store's card. */
-    public const TOP_PRODUCTS = 4;
+    public const TOP_PRODUCTS = 5;
 
     public function __invoke(Request $request): JsonResponse
     {

@@ -31,7 +31,7 @@ import 'store_avatar.dart';
 ///   │ ▣ سوق الملقا · سوبرماركت • مفتوح حتى 2 ص  ✕│
 ///   │ [الحد الأدنى 30] [رسوم 7] [يوصل خلال 25 د] │
 ///   │ الأكثر طلبًا                 ← دخول المتجر │
-///   │ [64] [64] [64] [64]  top picks with +      │
+///   │ [▫][▫][▫][▫][▫]  five top picks, each with + │
 ///   └──────────────────────────────────────┘
 ///
 ///   List view: a white sheet "المتاجر في حيّك · N متجر • M مفتوح الآن" with
@@ -115,10 +115,10 @@ class _StoresMapScreenState extends ConsumerState<StoresMapScreen> with TickerPr
   static const _sheetCurve = Curves.easeOutQuart;
   static const _rise = Duration(milliseconds: 500);
 
-  /// The beat between the panel landing and its second half arriving, as in
-  /// the reference (there it is the route call returning; here it is a
-  /// deliberate pause so the card can be read before it grows).
-  static const _secondStage = Duration(milliseconds: 780);
+  /// How long the picks take to all arrive. The card itself never changes
+  /// size — it rises at its final height, picks' space included — so this is
+  /// purely their entrance.
+  static const _picksRun = Duration(milliseconds: 1200);
 
   mb.MapboxMap? _map;
   mb.PointAnnotationManager? _pins;
@@ -138,19 +138,13 @@ class _StoresMapScreenState extends ConsumerState<StoresMapScreen> with TickerPr
     reverseDuration: const Duration(milliseconds: 300),
   );
 
-  /// Drives the second stage. Timed off the reference's Call button, frame
-  /// by frame: the row first slides aside to open the gap (~170 ms), and only
-  /// then does the newcomer come up, fading in over ~300 ms — one unhurried
-  /// event, not a flick. Four picks arriving 110 ms apart after the panel has
-  /// finished growing need a second to play out, which is the point.
-  late final AnimationController _stage2 = AnimationController(vsync: this, duration: const Duration(milliseconds: 1000));
+  /// Drives the picks' entrance. Timed off the reference's Call button, frame
+  /// by frame: the newcomer comes up and fades in over ~300 ms — one unhurried
+  /// event, not a flick. It runs alongside the rise, with each pick's window
+  /// opening as the card lands, so nothing about the card's shape changes.
+  late final AnimationController _picks = AnimationController(vsync: this, duration: _picksRun);
 
   final _sheetKey = GlobalKey();
-
-  /// True once the panel has landed and its second half (the store's top
-  /// picks) has been let in.
-  bool _expanded = false;
-  Timer? _expandTimer;
 
   _Filter _filter = const _All();
   NearbyStore? _selected;
@@ -165,9 +159,8 @@ class _StoresMapScreenState extends ConsumerState<StoresMapScreen> with TickerPr
   @override
   void dispose() {
     _tapSub?.cancel();
-    _expandTimer?.cancel();
     _sheet.dispose();
-    _stage2.dispose();
+    _picks.dispose();
     super.dispose();
   }
 
@@ -179,32 +172,20 @@ class _StoresMapScreenState extends ConsumerState<StoresMapScreen> with TickerPr
   }
 
   void _openSheet(NearbyStore store) {
-    // The panel is painted whole and simply travels up: no fades, no
-    // per-row stagger, so it arrives as one solid object.
-    setState(() {
-      _sheetStore = store;
-      _expanded = false;
-    });
-    _stage2.value = 0;
-    _expandTimer?.cancel();
-    _expandTimer = Timer(_secondStage, () {
-      if (!mounted || _sheetStore == null) return;
-      setState(() => _expanded = true);
-      _stage2.forward(from: 0);
-    });
+    // The panel is painted whole, at its final height, and simply travels up:
+    // no fades, no growth, so it arrives as one finished card. Only the picks
+    // inside it glide in, and their row's space is already reserved.
+    setState(() => _sheetStore = store);
+    _picks.forward(from: 0);
     _sheet.animateTo(1, curve: _sheetCurve);
   }
 
   Future<void> _closeSheet() async {
-    _expandTimer?.cancel();
     await _sheet.animateBack(0, curve: Curves.easeInCubic);
     // A new store may have been picked while it was closing.
     if (mounted && _selected == null) {
-      setState(() {
-        _sheetStore = null;
-        _expanded = false;
-      });
-      _stage2.value = 0;
+      setState(() => _sheetStore = null);
+      _picks.value = 0;
     }
   }
 
@@ -741,8 +722,7 @@ class _StoresMapScreenState extends ConsumerState<StoresMapScreen> with TickerPr
                     key: _sheetKey,
                     store: _sheetStore!,
                     s: s,
-                    expanded: _expanded,
-                    stage: _stage2,
+                    picks: _picks,
                     bottomSafe: bottomSafe,
                     onClose: () => _select(null),
                     onEnter: () => _enter(_sheetStore!),
@@ -899,18 +879,17 @@ class _Mark extends StatelessWidget {
 /// 2026-12-05): translucent, inset from every edge with fully rounded
 /// corners, so the streets show both around it and through it.
 ///
-/// It is painted whole and travels up as one solid object — no fades, no
-/// per-row stagger; a row only "appears" because the screen edge has passed
-/// it, which is exactly how the reference behaves. Then, a beat after it
-/// lands, [expanded] lets the second half in: the panel grows and the
-/// store's top picks arrive.
+/// It is painted whole, at its final height, and travels up as one solid
+/// object — no fades, no growth, no per-row stagger; a row only "appears"
+/// because the screen edge has passed it, which is exactly how the reference
+/// behaves. The card never resizes: the picks' row holds its space from the
+/// first frame and only the picks themselves glide in, as the card lands.
 class _StoreSheet extends StatelessWidget {
   const _StoreSheet({
     super.key,
     required this.store,
     required this.s,
-    required this.expanded,
-    required this.stage,
+    required this.picks,
     required this.bottomSafe,
     required this.onClose,
     required this.onEnter,
@@ -920,12 +899,8 @@ class _StoreSheet extends StatelessWidget {
   final NearbyStore store;
   final Strings s;
 
-  /// The second stage: false while the panel is arriving, true once its
-  /// top-picks strip has been let in.
-  final bool expanded;
-
-  /// Drives the second stage's entrance.
-  final Animation<double> stage;
+  /// Drives the top picks' entrance inside the already-finished card.
+  final Animation<double> picks;
   final double bottomSafe;
   final VoidCallback onClose;
   final VoidCallback onEnter;
@@ -936,6 +911,7 @@ class _StoreSheet extends StatelessWidget {
     final status = store.isOpen
         ? (store.closesAt == null ? s.mapOpenNow : s.mapOpenUntil(store.closesAt!))
         : (store.opensAt == null ? s.mapClosed : s.mapClosedOpensAt(store.opensAt!));
+    final shown = store.featured.take(kCardPicks).toList();
     final info = <(String, String)>[
       if (store.minOrder != null && store.minOrder! > 0) (Gr.price(store.minOrder!, s.sar), s.mapMinOrderLabel),
       if (store.deliveryFee != null) (store.deliveryFee! <= 0 ? s.mapFree : Gr.price(store.deliveryFee!, s.sar), s.mapDeliveryFeeLabel),
@@ -968,16 +944,10 @@ class _StoreSheet extends StatelessWidget {
               borderRadius: BorderRadius.circular(24),
               border: Border.all(color: Colors.white.withValues(alpha: 0.16)),
             ),
-            // The growth is the only size change, and it comes from the top
-            // edge: the panel is anchored to the bottom of the screen.
-            child: AnimatedSize(
-              duration: const Duration(milliseconds: 300),
-              curve: Curves.easeOutCubic,
-              alignment: Alignment.bottomCenter,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
                   Center(
                     child: Container(
                       width: 40,
@@ -1062,11 +1032,9 @@ class _StoreSheet extends StatelessWidget {
                         ),
                       ),
                     ),
-                  // While the panel is compact, entering the store is a full
-                  // button; once the picks arrive it steps back to the link
-                  // beside their heading, which keeps the panel's final height
-                  // exactly what it was before the two stages existed.
-                  if (!(expanded && store.featured.isNotEmpty))
+                  // With picks to show, entering the store is the link beside
+                  // their heading; without them it is a full-width button.
+                  if (shown.isEmpty)
                     Padding(
                       padding: const EdgeInsets.only(top: 14),
                       child: GestureDetector(
@@ -1080,17 +1048,27 @@ class _StoreSheet extends StatelessWidget {
                       ),
                     )
                   else ...[
-                    // Second stage: each part glides in from the start edge.
+                    // Each part glides in from the start edge, into space the
+                    // card already holds.
                     Padding(
                       padding: const EdgeInsets.only(top: 14),
                       child: _SlideIn(
-                        animation: stage,
-                        // Nothing stirs until the panel has finished growing.
-                        start: 0.28,
+                        animation: picks,
+                        // Nothing stirs until the card has nearly landed.
+                        start: 0.36,
                         child: Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
-                            Text(s.mapMostOrdered, style: Gr.text(13, weight: 800, color: Colors.white)),
+                            // The heading gives way before the link does: on a
+                            // narrow phone the way into the store matters more.
+                            Flexible(
+                              child: Text(
+                                s.mapMostOrdered,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: Gr.text(13, weight: 800, color: Colors.white),
+                              ),
+                            ),
                             GestureDetector(
                               onTap: onEnter,
                               behavior: HitTestBehavior.opaque,
@@ -1110,22 +1088,27 @@ class _StoreSheet extends StatelessWidget {
                     Padding(
                       padding: const EdgeInsets.only(top: 10),
                       child: Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          for (var i = 0; i < store.featured.take(4).length; i++)
-                            _SlideIn(
-                              animation: stage,
-                              // 110 ms between one pick and the next, so each
-                              // one registers as its own arrival.
-                              start: 0.32 + i * 0.11,
-                              child: _Pick(product: store.featured[i], s: s, onAdd: () => onAdd(store.featured[i]), onOpen: onEnter),
+                          for (var i = 0; i < shown.length; i++) ...[
+                            if (i > 0) const SizedBox(width: 8),
+                            // Five across a floating card: each tile takes an
+                            // equal share of the width rather than a fixed
+                            // 64 pt, which no longer fits on a narrow phone.
+                            Expanded(
+                              child: _SlideIn(
+                                animation: picks,
+                                // 90 ms between one pick and the next, so each
+                                // one registers as its own arrival.
+                                start: 0.4 + i * 0.075,
+                                child: _Pick(product: shown[i], s: s, onAdd: () => onAdd(shown[i]), onOpen: onEnter),
+                              ),
                             ),
+                          ],
                         ],
                       ),
                     ),
                   ],
-                ],
-              ),
+              ],
             ),
           ),
         ),
@@ -1141,15 +1124,15 @@ class _SlideIn extends StatelessWidget {
 
   final Animation<double> animation;
 
-  /// Where this part's own window opens, as a fraction of the stage; each
-  /// part then takes 300 ms of it, as the reference's newcomer does.
+  /// Where this part's own window opens, as a fraction of the run; each part
+  /// then takes 300 ms of it, as the reference's newcomer does.
   final double start;
   final Widget child;
 
   @override
   Widget build(BuildContext context) {
     final rtl = Directionality.of(context) == TextDirection.rtl;
-    final end = (start + 0.3).clamp(0.0, 1.0);
+    final end = (start + 0.25).clamp(0.0, 1.0);
     final fade = CurvedAnimation(
       parent: animation,
       curve: Interval(start, end, curve: Curves.easeOut),
@@ -1171,8 +1154,9 @@ class _SlideIn extends StatelessWidget {
   }
 }
 
-/// `Product – …` on the card: a 64pt bordered tile with the photo, a small
-/// "+" on the bottom-end corner and the price underneath.
+/// `Product – …` on the card: a square bordered tile with the photo, a small
+/// "+" on the bottom-end corner and the price underneath. It fills the width
+/// its row gives it, so five fit a floating card on any phone.
 class _Pick extends StatelessWidget {
   const _Pick({required this.product, required this.s, required this.onAdd, required this.onOpen});
 
@@ -1188,9 +1172,9 @@ class _Pick extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Container(
-            width: 64,
-            height: 64,
+          AspectRatio(
+            aspectRatio: 1,
+            child: Container(
             decoration: BoxDecoration(
               color: _cardPanel,
               borderRadius: BorderRadius.circular(14),
@@ -1227,8 +1211,15 @@ class _Pick extends StatelessWidget {
               ],
             ),
           ),
+          ),
           const SizedBox(height: 2),
-          Text(Gr.price(product.price, s.sar), style: Gr.text(11, weight: 800, color: Colors.white)),
+          Text(
+            Gr.price(product.price, s.sar),
+            maxLines: 1,
+            overflow: TextOverflow.clip,
+            softWrap: false,
+            style: Gr.text(11, weight: 800, color: Colors.white),
+          ),
         ],
       ),
     );
