@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
@@ -72,7 +73,7 @@ const _ink = Color(0xFF201F1F);
 const _grey = Color(0xFF808085);
 const _red = Color(0xFFD92633);
 
-class _StoresMapScreenState extends ConsumerState<StoresMapScreen> {
+class _StoresMapScreenState extends ConsumerState<StoresMapScreen> with TickerProviderStateMixin {
   // Riyadh, until the customer has confirmed a location.
   static const _fallbackLat = 24.7136;
   static const _fallbackLng = 46.6753;
@@ -80,14 +81,36 @@ class _StoresMapScreenState extends ConsumerState<StoresMapScreen> {
   static const _pitch3d = 60.0;
   static const _zoom = 16.4; // street level, as the design shows the block
 
+  /// The details panel's motion: a long decelerating curve (the "premium"
+  /// ease-out used by native map apps) rather than a fade or a scale.
+  static const _sheetCurve = Cubic(0.16, 1, 0.3, 1);
+
   mb.MapboxMap? _map;
   mb.PointAnnotationManager? _pins;
   mb.Cancelable? _tapSub;
   final Map<String, NearbyStore> _byAnnotation = {};
   final Map<String, Uint8List> _imageCache = {};
 
+  /// 0 = the panel is entirely below the bottom edge, 1 = fully open. Driven
+  /// by the controller, and directly by the finger while dragging.
+  late final AnimationController _sheet = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 460),
+    reverseDuration: const Duration(milliseconds: 300),
+  );
+
+  /// Staggers the panel's own content, so a store's details are revealed as
+  /// the panel rises instead of arriving all at once.
+  late final AnimationController _content = AnimationController(vsync: this, duration: const Duration(milliseconds: 520));
+
+  final _sheetKey = GlobalKey();
+
   _Filter _filter = const _All();
   NearbyStore? _selected;
+
+  /// What the panel is showing. Kept during the closing animation so the
+  /// panel slides back down with its content intact.
+  NearbyStore? _sheetStore;
   bool _threeD = true;
   bool _list = false;
   List<NearbyStore> _drawn = const [];
@@ -95,7 +118,43 @@ class _StoresMapScreenState extends ConsumerState<StoresMapScreen> {
   @override
   void dispose() {
     _tapSub?.cancel();
+    _sheet.dispose();
+    _content.dispose();
     super.dispose();
+  }
+
+  // --- the details panel ---------------------------------------------------
+
+  double get _sheetHeight {
+    final box = _sheetKey.currentContext?.findRenderObject();
+    return box is RenderBox && box.hasSize && box.size.height > 0 ? box.size.height : 260;
+  }
+
+  void _openSheet(NearbyStore store) {
+    setState(() => _sheetStore = store);
+    _content.forward(from: 0);
+    _sheet.animateTo(1, curve: _sheetCurve);
+  }
+
+  Future<void> _closeSheet() async {
+    await _sheet.animateBack(0, curve: Curves.easeInCubic);
+    // A new store may have been picked while it was closing.
+    if (mounted && _selected == null) setState(() => _sheetStore = null);
+  }
+
+  /// Dragging the panel moves it with the finger; letting go either settles
+  /// it open again or carries it off the bottom edge.
+  void _onSheetDrag(DragUpdateDetails d) {
+    _sheet.value -= (d.primaryDelta ?? 0) / _sheetHeight;
+  }
+
+  void _onSheetDragEnd(DragEndDetails d) {
+    final velocity = d.primaryVelocity ?? 0; // px/s, positive = downwards
+    if (velocity > 600 || (velocity >= 0 && _sheet.value < 0.62)) {
+      _select(null);
+    } else {
+      _sheet.animateTo(1, curve: _sheetCurve);
+    }
   }
 
   // --- data ----------------------------------------------------------------
@@ -114,10 +173,15 @@ class _StoresMapScreenState extends ConsumerState<StoresMapScreen> {
 
   Future<void> _onMapCreated(mb.MapboxMap map) async {
     _map = map;
+    // Mapbox's logo and info button must stay visible (their terms), and the
+    // details panel covers the bottom — so they live under the filter chips.
+    final ornamentTop = MediaQuery.paddingOf(context).top + 56;
     await Future.wait([
       map.compass.updateSettings(mb.CompassSettings(enabled: false)),
       map.scaleBar.updateSettings(mb.ScaleBarSettings(enabled: false)),
       map.location.updateSettings(mb.LocationComponentSettings(enabled: true, pulsingEnabled: true)),
+      map.logo.updateSettings(mb.LogoSettings(position: mb.OrnamentPosition.TOP_LEFT, marginTop: ornamentTop, marginLeft: 16)),
+      map.attribution.updateSettings(mb.AttributionSettings(position: mb.OrnamentPosition.TOP_LEFT, marginTop: ornamentTop + 2, marginLeft: 92)),
     ]);
     // Deselect when the map itself is tapped.
     map.addInteraction(mb.TapInteraction.onMap((_) {
@@ -316,6 +380,11 @@ class _StoresMapScreenState extends ConsumerState<StoresMapScreen> {
 
   Future<void> _select(NearbyStore? store) async {
     setState(() => _selected = store);
+    if (store == null) {
+      unawaited(_closeSheet());
+    } else {
+      _openSheet(store);
+    }
     await _redraw();
     if (store != null) {
       await _map?.flyTo(
@@ -484,52 +553,80 @@ class _StoresMapScreenState extends ConsumerState<StoresMapScreen> {
                 ),
               ),
             ),
-          // Map mode: list button (end) · locate (start) · the store card.
+          // Map mode: the bottom bar (locate + list view). It gives way to the
+          // details panel — sliding down and out as the panel rises, and
+          // coming back when it closes.
           if (!_list)
             Positioned(
               left: Gr.pageX,
               right: Gr.pageX,
-              // Above the Mapbox logo/attribution, which must stay visible.
-              bottom: bottomSafe + 44,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Row(
-                    children: [
-                      _Glass(
-                        onTap: () => _recenter(saved),
-                        child: const SizedBox(width: 46, height: 46, child: Icon(Icons.near_me_outlined, size: 20, color: Colors.white)),
-                      ),
-                      const Spacer(),
-                      _Glass(
-                        solid: true,
-                        onTap: () => setState(() => _list = true),
-                        child: Padding(
-                          padding: const EdgeInsetsDirectional.fromSTEB(14, 9, 12, 9),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Text(s.mapListView, style: Gr.text(13, weight: 700, color: Colors.white)),
-                              const SizedBox(width: 6),
-                              const Icon(Icons.format_list_bulleted_rounded, size: 16, color: Colors.white),
-                            ],
-                          ),
+              bottom: bottomSafe + 16,
+              child: AnimatedBuilder(
+                animation: _sheet,
+                builder: (context, child) {
+                  final t = _sheet.value.clamp(0.0, 1.0);
+                  return IgnorePointer(
+                    ignoring: t > 0.3,
+                    child: Opacity(
+                      opacity: (1 - t * 1.6).clamp(0.0, 1.0),
+                      child: Transform.translate(offset: Offset(0, 96 * t), child: child),
+                    ),
+                  );
+                },
+                child: Row(
+                  children: [
+                    _Glass(
+                      onTap: () => _recenter(saved),
+                      child: const SizedBox(width: 46, height: 46, child: Icon(Icons.near_me_outlined, size: 20, color: Colors.white)),
+                    ),
+                    const Spacer(),
+                    _Glass(
+                      solid: true,
+                      onTap: () => setState(() => _list = true),
+                      child: Padding(
+                        padding: const EdgeInsetsDirectional.fromSTEB(14, 9, 12, 9),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(s.mapListView, style: Gr.text(13, weight: 700, color: Colors.white)),
+                            const SizedBox(width: 6),
+                            const Icon(Icons.format_list_bulleted_rounded, size: 16, color: Colors.white),
+                          ],
                         ),
                       ),
-                    ],
-                  ),
-                  if (_selected != null) ...[
-                    const SizedBox(height: 12),
-                    _StoreCard(
-                      store: _selected!,
-                      s: s,
-                      onClose: () => _select(null),
-                      onEnter: () => _enter(_selected!),
-                      onAdd: (p) => _addPick(_selected!, p),
                     ),
                   ],
-                ],
+                ),
+              ),
+            ),
+          // The details panel itself: anchored to the bottom edge and pushed
+          // off-screen by its own height, so opening is one continuous
+          // upward expansion with the map still visible behind it.
+          if (!_list && _sheetStore != null)
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 0,
+              child: AnimatedBuilder(
+                animation: _sheet,
+                builder: (context, child) => FractionalTranslation(
+                  translation: Offset(0, 1 - _sheet.value.clamp(0.0, 1.0)),
+                  child: child,
+                ),
+                child: GestureDetector(
+                  onVerticalDragUpdate: _onSheetDrag,
+                  onVerticalDragEnd: _onSheetDragEnd,
+                  child: _StoreSheet(
+                    key: _sheetKey,
+                    store: _sheetStore!,
+                    s: s,
+                    content: _content,
+                    bottomSafe: bottomSafe,
+                    onClose: () => _select(null),
+                    onEnter: () => _enter(_sheetStore!),
+                    onAdd: (p) => _addPick(_sheetStore!, p),
+                  ),
+                ),
               ),
             ),
           // List mode: the stores sheet + "show map".
@@ -668,12 +765,25 @@ class _Mark extends StatelessWidget {
   }
 }
 
-/// The selected store's card (Figma 158:955).
-class _StoreCard extends StatelessWidget {
-  const _StoreCard({required this.store, required this.s, required this.onClose, required this.onEnter, required this.onAdd});
+/// The selected store's details panel (Figma 158:955), as a bottom sheet:
+/// full width, rounded top corners, anchored to the bottom edge so it reads
+/// as one continuous upward expansion. [content] staggers its sections in.
+class _StoreSheet extends StatelessWidget {
+  const _StoreSheet({
+    super.key,
+    required this.store,
+    required this.s,
+    required this.content,
+    required this.bottomSafe,
+    required this.onClose,
+    required this.onEnter,
+    required this.onAdd,
+  });
 
   final NearbyStore store;
   final Strings s;
+  final Animation<double> content;
+  final double bottomSafe;
   final VoidCallback onClose;
   final VoidCallback onEnter;
   final ValueChanged<NearbyProduct> onAdd;
@@ -690,107 +800,171 @@ class _StoreCard extends StatelessWidget {
     ];
 
     return Container(
-      padding: const EdgeInsets.fromLTRB(14, 8, 14, 12),
+      width: double.infinity,
+      padding: EdgeInsets.fromLTRB(16, 8, 16, bottomSafe + 16),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(22),
-        boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.35), offset: const Offset(0, 10), blurRadius: 15)],
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(26)),
+        boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.35), offset: const Offset(0, -6), blurRadius: 24)],
       ),
       child: Column(
+        mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Center(child: Container(width: 36, height: 4, decoration: BoxDecoration(color: const Color(0xFFD9D9D9), borderRadius: BorderRadius.circular(2)))),
-          const SizedBox(height: 10),
-          Row(
-            children: [
-              _Mark(store: store, size: 44, radius: 13),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(store.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: Gr.text(16, weight: 800, color: Colors.black, height: 1.3)),
-                    Text('${s.mapTypeLabel(store.type)} • $status',
-                        maxLines: 1, overflow: TextOverflow.ellipsis, style: Gr.text(11, color: store.isOpen ? _grey : _red, height: 1.3)),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 10),
-              GestureDetector(
-                onTap: onClose,
-                child: Container(
-                  width: 34,
-                  height: 34,
-                  decoration: const BoxDecoration(color: Color(0xFFF2F2F2), shape: BoxShape.circle),
-                  child: const Icon(Icons.close_rounded, size: 18, color: Colors.black),
-                ),
-              ),
-            ],
-          ),
-          if (info.isNotEmpty) ...[
-            const SizedBox(height: 10),
-            Container(
-              padding: const EdgeInsets.symmetric(vertical: 6),
-              decoration: BoxDecoration(color: const Color(0xFFF5F5F5), borderRadius: BorderRadius.circular(12)),
-              child: Row(
-                children: [
-                  for (var i = 0; i < info.length; i++) ...[
-                    if (i > 0) Container(width: 1, height: 16, color: const Color(0xFFD9D9D9)),
-                    Expanded(
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Text(info[i].$1, style: Gr.text(12, weight: 800, color: Colors.black)),
-                          const SizedBox(width: 4),
-                          Flexible(child: Text(info[i].$2, maxLines: 1, overflow: TextOverflow.ellipsis, style: Gr.text(10, weight: 600, color: _grey))),
-                        ],
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-          ],
-          const SizedBox(height: 10),
-          if (store.featured.isNotEmpty) ...[
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          // The grab handle belongs to the panel, not to its content, so it
+          // is there from the first frame of the slide.
+          Center(child: Container(width: 40, height: 4, decoration: BoxDecoration(color: const Color(0xFFD9D9D9), borderRadius: BorderRadius.circular(2)))),
+          const SizedBox(height: 12),
+          _Reveal(
+            animation: content,
+            start: 0.05,
+            child: Row(
               children: [
-                Text(s.mapMostOrdered, style: Gr.text(13, weight: 800, color: Colors.black)),
-                GestureDetector(
-                  onTap: onEnter,
-                  behavior: HitTestBehavior.opaque,
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
+                _Mark(store: store, size: 46, radius: 14),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const GrIcon('arrow_small', size: 12, color: Colors.black, flipForRtl: true),
-                      const SizedBox(width: 4),
-                      Text(s.mapEnterStore, style: Gr.text(12, weight: 700, color: Colors.black)),
+                      Text(store.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: Gr.text(17, weight: 800, color: Colors.black, height: 1.3)),
+                      Text('${s.mapTypeLabel(store.type)} • $status',
+                          maxLines: 1, overflow: TextOverflow.ellipsis, style: Gr.text(11, color: store.isOpen ? _grey : _red, height: 1.3)),
                     ],
+                  ),
+                ),
+                const SizedBox(width: 10),
+                GestureDetector(
+                  onTap: onClose,
+                  child: Container(
+                    width: 34,
+                    height: 34,
+                    decoration: const BoxDecoration(color: Color(0xFFF2F2F2), shape: BoxShape.circle),
+                    child: const Icon(Icons.close_rounded, size: 18, color: Colors.black),
                   ),
                 ),
               ],
             ),
-            const SizedBox(height: 8),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                for (final p in store.featured.take(4))
-                  _Pick(product: p, s: s, onAdd: () => onAdd(p), onOpen: onEnter),
-              ],
+          ),
+          if (info.isNotEmpty)
+            _Reveal(
+              animation: content,
+              start: 0.18,
+              child: Padding(
+                padding: const EdgeInsets.only(top: 12),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(vertical: 8),
+                  decoration: BoxDecoration(color: const Color(0xFFF5F5F5), borderRadius: BorderRadius.circular(14)),
+                  child: Row(
+                    children: [
+                      for (var i = 0; i < info.length; i++) ...[
+                        if (i > 0) Container(width: 1, height: 16, color: const Color(0xFFD9D9D9)),
+                        Expanded(
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Text(info[i].$1, style: Gr.text(12, weight: 800, color: Colors.black)),
+                              const SizedBox(width: 4),
+                              Flexible(child: Text(info[i].$2, maxLines: 1, overflow: TextOverflow.ellipsis, style: Gr.text(10, weight: 600, color: _grey))),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          if (store.featured.isNotEmpty) ...[
+            _Reveal(
+              animation: content,
+              start: 0.3,
+              child: Padding(
+                padding: const EdgeInsets.only(top: 14),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(s.mapMostOrdered, style: Gr.text(13, weight: 800, color: Colors.black)),
+                    GestureDetector(
+                      onTap: onEnter,
+                      behavior: HitTestBehavior.opaque,
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const GrIcon('arrow_small', size: 12, color: Colors.black, flipForRtl: true),
+                          const SizedBox(width: 4),
+                          Text(s.mapEnterStore, style: Gr.text(12, weight: 700, color: Colors.black)),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            // The picks come in one after another, left to right.
+            Padding(
+              padding: const EdgeInsets.only(top: 10),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  for (var i = 0; i < store.featured.take(4).length; i++)
+                    _Reveal(
+                      animation: content,
+                      start: 0.38 + i * 0.06,
+                      child: _Pick(
+                        product: store.featured[i],
+                        s: s,
+                        onAdd: () => onAdd(store.featured[i]),
+                        onOpen: onEnter,
+                      ),
+                    ),
+                ],
+              ),
             ),
           ] else
-            GestureDetector(
-              onTap: onEnter,
-              child: Container(
-                height: 48,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(color: _ink, borderRadius: BorderRadius.circular(16)),
-                child: Text(s.mapEnterStore, style: Gr.text(14, weight: 700, color: Colors.white)),
+            _Reveal(
+              animation: content,
+              start: 0.3,
+              child: Padding(
+                padding: const EdgeInsets.only(top: 14),
+                child: GestureDetector(
+                  onTap: onEnter,
+                  child: Container(
+                    height: 50,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(color: _ink, borderRadius: BorderRadius.circular(16)),
+                    child: Text(s.mapEnterStore, style: Gr.text(14, weight: 700, color: Colors.white)),
+                  ),
+                ),
               ),
             ),
         ],
       ),
+    );
+  }
+}
+
+/// One section of the panel, revealed a beat after the one before it: a
+/// short rise into place rather than a plain fade.
+class _Reveal extends StatelessWidget {
+  const _Reveal({required this.animation, required this.start, required this.child});
+
+  final Animation<double> animation;
+  final double start;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final curved = CurvedAnimation(
+      parent: animation,
+      curve: Interval(start, (start + 0.55).clamp(0.0, 1.0), curve: Curves.easeOutCubic),
+    );
+    return AnimatedBuilder(
+      animation: curved,
+      builder: (context, child) => Opacity(
+        opacity: curved.value,
+        child: Transform.translate(offset: Offset(0, 16 * (1 - curved.value)), child: child),
+      ),
+      child: child,
     );
   }
 }

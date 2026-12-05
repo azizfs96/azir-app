@@ -16,7 +16,7 @@ import 'package:wasla/features/stores/domain/storefront.dart';
 void main() {
   Map<String, dynamic> product(int id, String name, {double price = 5, String? unit}) => {
         'id': id, 'name': name, 'price': price, 'category_id': 1, 'is_available': true, 'in_stock': true,
-        if (unit != null) 'unit': unit,
+        'unit': ?unit,
       };
 
   OrderResult order(int id, String store, DateTime at, List<int> itemIds, {String status = 'completed'}) => OrderResult.fromJson({

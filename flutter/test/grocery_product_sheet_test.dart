@@ -15,7 +15,7 @@ void main() {
   MenuItem product(int id, String name, {double price = 5, double? was, bool inStock = true, String? unit, int categoryId = 2}) =>
       MenuItem.fromJson({
         'id': id, 'name': name, 'price': price, 'category_id': categoryId, 'is_available': true, 'in_stock': inStock,
-        if (unit != null) 'unit': unit,
+        'unit': ?unit,
         if (was != null) ...{'compare_at_price': was, 'discount_percent': (((was - price) / was) * 100).round()},
       });
 
