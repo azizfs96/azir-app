@@ -44,7 +44,7 @@ class _StoresMapScreenState extends ConsumerState<StoresMapScreen> {
   static const _fallbackLng = 46.6753;
   static const _radiusKm = 8.0; // a Riyadh "neighbourhood" radius
   static const _pitch3d = 60.0;
-  static const _zoom = 15.2;
+  static const _zoom = 16.4; // street level, as the design shows the block
 
   mb.MapboxMap? _map;
   mb.PointAnnotationManager? _pins;
@@ -91,7 +91,6 @@ class _StoresMapScreenState extends ConsumerState<StoresMapScreen> {
       if (store != null) _select(store);
     });
     await _redraw();
-    if (mounted) await _fitToStores(ref.read(savedLocationProvider).asData?.value);
   }
 
   Future<void> _onStyleLoaded(mb.StyleLoadedEventData _) async {
@@ -105,33 +104,6 @@ class _StoresMapScreenState extends ConsumerState<StoresMapScreen> {
       await _map?.localizeLabels('ar', null);
     } catch (_) {
       // Older styles only; the Standard style keeps its own label language.
-    }
-  }
-
-  /// Once the stores are known, frame the customer and the nearest few so the
-  /// first view shows pins rather than an empty block.
-  bool _fitted = false;
-
-  Future<void> _fitToStores(SavedLocation? saved) async {
-    final map = _map;
-    if (map == null || _drawn.isEmpty || _fitted) return;
-    _fitted = true;
-    final (lat, lng) = _origin(saved);
-    final points = [
-      mb.Point(coordinates: mb.Position(lng, lat)),
-      for (final s in _drawn.take(5)) mb.Point(coordinates: mb.Position(s.longitude, s.latitude)),
-    ];
-    try {
-      final camera = await map.cameraForCoordinatesPadding(
-        points,
-        mb.CameraOptions(pitch: _pitch3d, bearing: 0),
-        mb.MbxEdgeInsets(top: 220, left: 48, bottom: 280, right: 48),
-        15.5,
-        null,
-      );
-      await map.flyTo(camera, mb.MapAnimationOptions(duration: 900));
-    } catch (_) {
-      // Keep the default camera.
     }
   }
 
@@ -252,10 +224,7 @@ class _StoresMapScreenState extends ConsumerState<StoresMapScreen> {
     if (!_sameStores(visible, _drawn)) {
       _drawn = visible;
       if (_selected != null && !visible.any((x) => x.token == _selected!.token)) _selected = null;
-      WidgetsBinding.instance.addPostFrameCallback((_) async {
-        await _redraw();
-        await _fitToStores(saved);
-      });
+      WidgetsBinding.instance.addPostFrameCallback((_) => _redraw());
     }
 
     final top = MediaQuery.paddingOf(context).top;

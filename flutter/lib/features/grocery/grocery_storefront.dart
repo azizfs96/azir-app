@@ -470,9 +470,6 @@ class _TopBar extends ConsumerWidget {
           ),
         ),
         const Spacer(),
-        // The neighbourhood map of registered stores (owner's request, 2026-12-04).
-        GrCircleButton(icon: 'pin', onTap: () => context.push('/map'), semanticLabel: s.mapTitle),
-        const SizedBox(width: 8),
         GrCircleButton(icon: 'bell', onTap: () => context.push('/notifications'), semanticLabel: s.notifications),
         const SizedBox(width: 8),
         GrCircleButton(

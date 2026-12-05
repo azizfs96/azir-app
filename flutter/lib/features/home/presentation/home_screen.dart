@@ -151,12 +151,29 @@ class HomeScreen extends ConsumerWidget {
         ),
       ),
       // The scanner is THE primary action — it is how every store gets here.
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: () => context.push('/scan'),
-        backgroundColor: AppColors.ink900,
-        foregroundColor: Colors.white,
-        icon: const Icon(Icons.qr_code_scanner_rounded),
-        label: Text(s.scanQr),
+      // Beside it, the neighbourhood map of registered stores (an app-level
+      // feature, not part of any store template — owner's request 2026-12-04).
+      floatingActionButton: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          FloatingActionButton(
+            heroTag: 'home-map',
+            onPressed: () => context.push('/map'),
+            backgroundColor: AppColors.ink900,
+            foregroundColor: Colors.white,
+            tooltip: s.mapTitle,
+            child: const Icon(Icons.map_outlined),
+          ),
+          const SizedBox(width: 12),
+          FloatingActionButton.extended(
+            heroTag: 'home-scan',
+            onPressed: () => context.push('/scan'),
+            backgroundColor: AppColors.ink900,
+            foregroundColor: Colors.white,
+            icon: const Icon(Icons.qr_code_scanner_rounded),
+            label: Text(s.scanQr),
+          ),
+        ],
       ),
     );
   }
