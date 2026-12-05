@@ -1276,7 +1276,15 @@ class _StoresSheet extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(s.mapStoresInYourArea, style: Gr.text(20, weight: 800, color: Colors.black, height: 1.1)),
+                      Text(
+                        // "in your neighbourhood" only when one of them is:
+                        // the search widens to the whole city when the
+                        // customer's own area has no registered store.
+                        stores.isNotEmpty && stores.first.distanceKm > kNeighbourhoodKm
+                            ? s.mapNearestStores
+                            : s.mapStoresInYourArea,
+                        style: Gr.text(20, weight: 800, color: Colors.black, height: 1.1),
+                      ),
                       const SizedBox(height: 2),
                       Text(s.mapStoresOpenSummary(stores.length, openCount), style: Gr.text(12, weight: 600, color: _grey)),
                     ],

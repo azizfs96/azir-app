@@ -368,7 +368,6 @@ class Strings {
   String get mapYourLocation => _('موقعك الحالي', 'Your location');
   String get mapPickLocation => _('حدد موقعك', 'Set your location');
   String get mapAll => _('الكل', 'All');
-  String mapStoresNearYou(int n) => _('$n متجر في حيّك', '$n stores near you');
   String get mapShopFromStore => _('تسوق من المتجر', 'Shop this store');
   String mapOpenUntil(String time) => _('مفتوح حتى $time', 'Open until $time');
   String get mapOpenNow => _('مفتوح الآن', 'Open now');
@@ -390,6 +389,10 @@ class Strings {
   String get mapListView => _('عرض كقائمة', 'List view');
   String get mapMapView => _('عرض الخريطة', 'Show map');
   String get mapStoresInYourArea => _('المتاجر في حيّك', 'Stores in your area');
+
+  /// Used instead of [mapStoresInYourArea] when the nearest registered store
+  /// is not in the customer's own neighbourhood and the search had to widen.
+  String get mapNearestStores => _('أقرب المتاجر إليك', 'The stores nearest you');
   String mapStoresOpenSummary(int total, int open) => _('$total متجر • $open مفتوح الآن', '$total stores • $open open now');
   String get mapSortNearest => _('الأقرب', 'Nearest');
   String get mapDeliveryLabel => _('توصيل', 'Delivery');

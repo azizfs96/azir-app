@@ -133,12 +133,34 @@ class NearbyQuery {
   int get hashCode => Object.hash(latitude, longitude, radiusKm);
 }
 
+/// Below this many stores in the customer's own neighbourhood, the search is
+/// widened to the whole city rather than leaving the map empty. Riyadh today
+/// holds three registered stores and they are 20 km apart; a customer in the
+/// east would otherwise never see the supermarket in the north-west.
+const kNearbySparse = 3;
+
+/// The widest the server will search (its own cap).
+const kNearbyWideRadiusKm = 30.0;
+
+/// Beyond this the result is no longer "your neighbourhood", so the screen
+/// says "the stores nearest you" instead of claiming they are around the
+/// corner.
+const kNeighbourhoodKm = 5.0;
+
 final nearbyStoresProvider = FutureProvider.autoDispose.family<List<NearbyStore>, NearbyQuery>((ref, q) async {
-  final json = await ref.watch(apiClientProvider).get('/stores/nearby', query: {
-    'lat': q.latitude.toStringAsFixed(6),
-    'lng': q.longitude.toStringAsFixed(6),
-    'radius_km': q.radiusKm.toString(),
-  });
-  final data = (json['data'] as List?) ?? const [];
-  return [for (final s in data) NearbyStore.fromJson(s as Map<String, dynamic>)];
+  final api = ref.watch(apiClientProvider);
+
+  Future<List<NearbyStore>> fetch(double radiusKm) async {
+    final json = await api.get('/stores/nearby', query: {
+      'lat': q.latitude.toStringAsFixed(6),
+      'lng': q.longitude.toStringAsFixed(6),
+      'radius_km': radiusKm.toString(),
+    });
+    final data = (json['data'] as List?) ?? const [];
+    return [for (final s in data) NearbyStore.fromJson(s as Map<String, dynamic>)];
+  }
+
+  final near = await fetch(q.radiusKm);
+  if (near.length >= kNearbySparse || q.radiusKm >= kNearbyWideRadiusKm) return near;
+  return fetch(kNearbyWideRadiusKm);
 });
