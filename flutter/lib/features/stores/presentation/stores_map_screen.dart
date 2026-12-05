@@ -107,13 +107,16 @@ class _StoresMapScreenState extends ConsumerState<StoresMapScreen> with TickerPr
   static const _pitch3d = 60.0;
   static const _zoom = 16.4; // street level, as the design shows the block
 
-  /// The details panel's motion. Measured off the Hudhud map the owner sent
-  /// (52 fps, frame by frame): 41% of the travel after 50 ms, 57% after 100,
-  /// 80% after 165, 96% after 280, resting at ~500. `easeOutQuart` over
-  /// 500 ms reproduces that within a few percent — a long glide that settles,
-  /// not the snap a short aggressive curve gives.
+  /// The details panel's motion. The shape of it is measured off the Hudhud
+  /// map the owner sent (52 fps, frame by frame): most of the travel is spent
+  /// early — 41% after 50 ms, 57% after 100, 80% after 165 — then it settles
+  /// rather than snapping, which is `easeOutQuart`.
+  ///
+  /// The reference rests at ~500 ms; the owner asked for it to settle sooner
+  /// (2026-12-05), so the same curve runs over 340. Keep the curve if this is
+  /// retuned: shortening it is what he wanted, flattening it is not.
   static const _sheetCurve = Curves.easeOutQuart;
-  static const _rise = Duration(milliseconds: 500);
+  static const _rise = Duration(milliseconds: 340);
 
   /// How long the picks take to all arrive. The card itself never changes
   /// size — it rises at its final height, picks' space included — so this is
@@ -1055,7 +1058,7 @@ class _StoreSheet extends StatelessWidget {
                       child: _SlideIn(
                         animation: picks,
                         // Nothing stirs until the card has nearly landed.
-                        start: 0.36,
+                        start: 0.25,
                         child: Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
@@ -1097,9 +1100,11 @@ class _StoreSheet extends StatelessWidget {
                             Expanded(
                               child: _SlideIn(
                                 animation: picks,
-                                // 90 ms between one pick and the next, so each
-                                // one registers as its own arrival.
-                                start: 0.4 + i * 0.075,
+                                // The first opens as the card lands (0.283 of
+                                // the run = 340 ms), then 90 ms between one
+                                // pick and the next, so each one registers as
+                                // its own arrival.
+                                start: 0.283 + i * 0.075,
                                 child: _Pick(product: shown[i], s: s, onAdd: () => onAdd(shown[i]), onOpen: onEnter),
                               ),
                             ),
