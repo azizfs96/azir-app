@@ -84,7 +84,13 @@ const _cardBg = Color(0xFF1A1D22);
 /// view it blacks the map out instead of frosting it (measured: the card
 /// went flat, 1–4 levels of variation against 22–30 without it). The glass
 /// is therefore made of a translucent tint plus a top sheen.
-const _cardGlass = 0.72;
+///
+/// 0.93 is measured, not picked: in the reference screenshot the card reads
+/// 32.5 mean luminance with 1–3 of variation while the map around it reads
+/// 69 with 29. Veiling the same map by 0.93 with this tint gives
+/// 0.93·29.7 + 0.07·69 ≈ 32.4 and the same flatness — their blur is what
+/// makes a thinner veil work for them; a sharp image needs this much.
+const _cardGlass = 0.93;
 
 /// Inner surfaces on the glass are lifted with white, not painted solid.
 final _cardPanel = Colors.white.withValues(alpha: 0.07);
