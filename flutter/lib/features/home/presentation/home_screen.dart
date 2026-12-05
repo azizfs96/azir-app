@@ -52,91 +52,92 @@ class HomeScreen extends ConsumerWidget {
       }
     });
 
-    return Scaffold(
-      body: SafeArea(
-        child: RefreshIndicator(
-          onRefresh: () async => ref.invalidate(myStoresProvider),
-          child: CustomScrollView(
-            slivers: [
-              // First launch: detect + confirm the customer's location (invisible).
-              const SliverToBoxAdapter(child: LaunchLocationGate()),
-              SliverToBoxAdapter(
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 24, 20, 8),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Expanded(
-                            child: Text(
-                              s.greeting(customerName),
-                              style: const TextStyle(
-                                fontSize: 22,
-                                fontWeight: FontWeight.w600,
-                                color: AppColors.ink900,
+    // Blur to clear, ONE filter over the whole page (the owner's call: per
+    // element, each one resolved on its own schedule and the screen read as
+    // several unrelated animations). The page is held out of focus until the
+    // store list has landed, so everything sharpens together.
+    return BlurIn(
+      ready: stores.hasValue || stores.hasError,
+      child: Scaffold(
+        body: SafeArea(
+          child: RefreshIndicator(
+            onRefresh: () async => ref.invalidate(myStoresProvider),
+            child: CustomScrollView(
+              slivers: [
+                // First launch: detect + confirm the customer's location (invisible).
+                const SliverToBoxAdapter(child: LaunchLocationGate()),
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 24, 20, 8),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                s.greeting(customerName),
+                                style: const TextStyle(
+                                  fontSize: 22,
+                                  fontWeight: FontWeight.w600,
+                                  color: AppColors.ink900,
+                                ),
                               ),
                             ),
-                          ),
-                          _HomeIcon(
-                            icon: Icons.notifications_none_rounded,
-                            onTap: () => context.push('/notifications'),
-                          ),
-                          const SizedBox(width: 10),
-                          _HomeIcon(icon: Icons.receipt_long_rounded, onTap: () => context.push('/orders')),
-                          const SizedBox(width: 10),
-                          _HomeIcon(
-                            icon: Icons.person_outline_rounded,
-                            onTap: () => context.push('/profile'),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: AppSpacing.lg),
-                      // One-tap "reorder your last order" — shown only when there
-                      // is a completed order to repeat (the highest-value shortcut
-                      // in a food app). Silent for guests / first-time users.
-                      const _ReorderShortcut(),
-                      Text(
-                        s.myStores,
-                        style: const TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w600,
-                          color: AppColors.ink500,
+                            _HomeIcon(
+                              icon: Icons.notifications_none_rounded,
+                              onTap: () => context.push('/notifications'),
+                            ),
+                            const SizedBox(width: 10),
+                            _HomeIcon(icon: Icons.receipt_long_rounded, onTap: () => context.push('/orders')),
+                            const SizedBox(width: 10),
+                            _HomeIcon(
+                              icon: Icons.person_outline_rounded,
+                              onTap: () => context.push('/profile'),
+                            ),
+                          ],
                         ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              stores.when(
-                loading: () => const SliverFillRemaining(
-                  child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
-                ),
-                error: (error, _) => SliverFillRemaining(
-                  child: _ErrorState(
-                    message: s.error,
-                    onRetry: () => ref.invalidate(myStoresProvider),
-                    retryLabel: s.retry,
-                  ),
-                ),
-                data: (list) => list.isEmpty
-                    ? SliverFillRemaining(hasScrollBody: false, child: _EmptyStores(s: s))
-                    : SliverPadding(
-                        padding: const EdgeInsets.fromLTRB(20, 4, 20, 120),
-                        sliver: SliverList.separated(
-                          itemCount: list.length,
-                          separatorBuilder: (_, _) => const Divider(
-                            height: 1,
-                            thickness: 1,
-                            indent: 88, // clears the icon, App Store-style
-                            color: AppColors.ink100,
+                        const SizedBox(height: AppSpacing.lg),
+                        // One-tap "reorder your last order" — shown only when there
+                        // is a completed order to repeat (the highest-value shortcut
+                        // in a food app). Silent for guests / first-time users.
+                        const _ReorderShortcut(),
+                        Text(
+                          s.myStores,
+                          style: const TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.ink500,
                           ),
-                          // Blur to clear: the rows arrive out of focus and
-                          // settle, each one a beat after the last, so the
-                          // list reads as one screen coming into focus.
-                          itemBuilder: (context, i) => BlurIn(
-                            delay: Duration(milliseconds: (i * 70).clamp(0, 420)),
-                            child: StoreCard(
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                stores.when(
+                  loading: () => const SliverFillRemaining(
+                    child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
+                  ),
+                  error: (error, _) => SliverFillRemaining(
+                    child: _ErrorState(
+                      message: s.error,
+                      onRetry: () => ref.invalidate(myStoresProvider),
+                      retryLabel: s.retry,
+                    ),
+                  ),
+                  data: (list) => list.isEmpty
+                      ? SliverFillRemaining(hasScrollBody: false, child: _EmptyStores(s: s))
+                      : SliverPadding(
+                          padding: const EdgeInsets.fromLTRB(20, 4, 20, 120),
+                          sliver: SliverList.separated(
+                            itemCount: list.length,
+                            separatorBuilder: (_, _) => const Divider(
+                              height: 1,
+                              thickness: 1,
+                              indent: 88, // clears the icon, App Store-style
+                              color: AppColors.ink100,
+                            ),
+                            itemBuilder: (context, i) => StoreCard(
                               store: list[i],
                               onTap: () => context.push('/s/${list[i].token}'),
                               onRemove: () async {
@@ -154,36 +155,36 @@ class HomeScreen extends ConsumerWidget {
                             ),
                           ),
                         ),
-                      ),
-              ),
-            ],
+                ),
+              ],
+            ),
           ),
         ),
-      ),
-      // The scanner is THE primary action — it is how every store gets here.
-      // Beside it, the neighbourhood map of registered stores (an app-level
-      // feature, not part of any store template — owner's request 2026-12-04).
-      floatingActionButton: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          FloatingActionButton(
-            heroTag: 'home-map',
-            onPressed: () => context.push('/map'),
-            backgroundColor: AppColors.ink900,
-            foregroundColor: Colors.white,
-            tooltip: s.mapTitle,
-            child: const Icon(Icons.map_outlined),
-          ),
-          const SizedBox(width: 12),
-          FloatingActionButton.extended(
-            heroTag: 'home-scan',
-            onPressed: () => context.push('/scan'),
-            backgroundColor: AppColors.ink900,
-            foregroundColor: Colors.white,
-            icon: const Icon(Icons.qr_code_scanner_rounded),
-            label: Text(s.scanQr),
-          ),
-        ],
+        // The scanner is THE primary action — it is how every store gets here.
+        // Beside it, the neighbourhood map of registered stores (an app-level
+        // feature, not part of any store template — owner's request 2026-12-04).
+        floatingActionButton: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            FloatingActionButton(
+              heroTag: 'home-map',
+              onPressed: () => context.push('/map'),
+              backgroundColor: AppColors.ink900,
+              foregroundColor: Colors.white,
+              tooltip: s.mapTitle,
+              child: const Icon(Icons.map_outlined),
+            ),
+            const SizedBox(width: 12),
+            FloatingActionButton.extended(
+              heroTag: 'home-scan',
+              onPressed: () => context.push('/scan'),
+              backgroundColor: AppColors.ink900,
+              foregroundColor: Colors.white,
+              icon: const Icon(Icons.qr_code_scanner_rounded),
+              label: Text(s.scanQr),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -204,75 +205,73 @@ class _ReorderShortcut extends ConsumerWidget {
     final names = order.items.map((l) => l.name).toList();
     final itemsLine = names.take(2).join('، ') + (names.length > 2 ? '…' : '');
 
-    return BlurIn(
-      child: Padding(
-        padding: const EdgeInsets.only(bottom: AppSpacing.lg),
-        child: Material(
-          color: AppColors.ink900,
-          borderRadius: BorderRadius.circular(20),
-          clipBehavior: Clip.antiAlias,
-          child: InkWell(
-            onTap: () {
-              AppHaptics.tick();
-              reorderAndOpenCart(context, ref, order, s);
-            },
-            child: Padding(
-              padding: const EdgeInsets.all(14),
-              child: Row(
-                children: [
-                  Container(
-                    width: 46,
-                    height: 46,
-                    // White on the dark card, not the brand flame: the owner
-                    // asked for the circle and the chevron to read as one quiet
-                    // pair rather than an accent fighting the store's own name.
-                    decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.12),
-                      shape: BoxShape.circle,
-                      border: Border.all(color: Colors.white.withValues(alpha: 0.45)),
-                    ),
-                    child: const Icon(Icons.refresh_rounded, color: Colors.white, size: 24),
+    return Padding(
+      padding: const EdgeInsets.only(bottom: AppSpacing.lg),
+      child: Material(
+        color: AppColors.ink900,
+        borderRadius: BorderRadius.circular(20),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: () {
+            AppHaptics.tick();
+            reorderAndOpenCart(context, ref, order, s);
+          },
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Row(
+              children: [
+                Container(
+                  width: 46,
+                  height: 46,
+                  // White on the dark card, not the brand flame: the owner
+                  // asked for the circle and the chevron to read as one quiet
+                  // pair rather than an accent fighting the store's own name.
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: 0.12),
+                    shape: BoxShape.circle,
+                    border: Border.all(color: Colors.white.withValues(alpha: 0.45)),
                   ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          s.reorderLast,
-                          style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                            color: Colors.white.withValues(alpha: 0.6),
-                          ),
+                  child: const Icon(Icons.refresh_rounded, color: Colors.white, size: 24),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        s.reorderLast,
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: Colors.white.withValues(alpha: 0.6),
                         ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        order.storeName ?? '',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 15.5,
+                          fontWeight: FontWeight.w700,
+                          color: Colors.white,
+                        ),
+                      ),
+                      if (itemsLine.isNotEmpty) ...[
                         const SizedBox(height: 2),
                         Text(
-                          order.storeName ?? '',
+                          itemsLine,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontSize: 15.5,
-                            fontWeight: FontWeight.w700,
-                            color: Colors.white,
-                          ),
+                          style: TextStyle(fontSize: 12.5, color: Colors.white.withValues(alpha: 0.55)),
                         ),
-                        if (itemsLine.isNotEmpty) ...[
-                          const SizedBox(height: 2),
-                          Text(
-                            itemsLine,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(fontSize: 12.5, color: Colors.white.withValues(alpha: 0.55)),
-                          ),
-                        ],
                       ],
-                    ),
+                    ],
                   ),
-                  const SizedBox(width: 8),
-                  const Icon(Icons.chevron_left_rounded, color: Colors.white),
-                ],
-              ),
+                ),
+                const SizedBox(width: 8),
+                const Icon(Icons.chevron_left_rounded, color: Colors.white),
+              ],
             ),
           ),
         ),

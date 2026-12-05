@@ -4,32 +4,42 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 
 /// ============================================================================
-/// BLUR TO CLEAR — content arrives out of focus and resolves.
+/// BLUR TO CLEAR — the screen arrives out of focus and resolves, all at once.
 ///
-/// Used where a card appears because its data has just landed: instead of
-/// snapping into place, it comes in slightly blurred and dim and settles into
-/// focus. A short stagger down a list reads as the screen coming into focus
-/// row by row rather than as several separate animations.
+/// One filter over the whole page, never one per card. Per-element blurs were
+/// tried first and the owner rejected them on sight: each element resolved on
+/// its own schedule, so the screen looked like several unrelated animations
+/// instead of one page coming into focus.
+///
+/// The page is held out of focus until it has something real to show
+/// ([ready]), then clears. [maxHold] stops a slow network from leaving the
+/// customer staring at a blur: past it the page clears regardless and the
+/// screen's own loading state shows through, sharp.
 ///
 /// Two things keep it cheap. The filter is dropped entirely once the child is
-/// sharp — a blur is a full GPU pass and there is no reason to keep paying for
-/// it after the animation. And it never runs when the platform asks for
-/// reduced motion, where a blur is exactly the kind of effect that is meant.
+/// sharp — a blur is a full GPU pass per frame and there is no reason to keep
+/// paying for it after the animation. And the whole effect is skipped when
+/// the platform asks for reduced motion, which is exactly what a blur means.
 /// ============================================================================
 class BlurIn extends StatefulWidget {
   const BlurIn({
     super.key,
     required this.child,
+    this.ready = true,
     this.duration = const Duration(milliseconds: 520),
-    this.delay = Duration.zero,
+    this.maxHold = const Duration(milliseconds: 900),
     this.sigma = 10,
   });
 
   final Widget child;
+
+  /// False while the page is still waiting for what it is going to show.
+  final bool ready;
+
   final Duration duration;
 
-  /// How long to wait before starting — the stagger down a list.
-  final Duration delay;
+  /// The longest the page is held out of focus waiting for [ready].
+  final Duration maxHold;
 
   /// How far out of focus it starts, in logical pixels of blur radius.
   final double sigma;
@@ -40,23 +50,32 @@ class BlurIn extends StatefulWidget {
 
 class _BlurInState extends State<BlurIn> with SingleTickerProviderStateMixin {
   late final AnimationController _c = AnimationController(vsync: this, duration: widget.duration);
-  Timer? _start;
+  Timer? _bail;
 
   @override
   void initState() {
     super.initState();
-    if (widget.delay == Duration.zero) {
+    if (widget.ready) {
       _c.forward();
     } else {
-      _start = Timer(widget.delay, () {
-        if (mounted) _c.forward();
-      });
+      _bail = Timer(widget.maxHold, _clear);
     }
   }
 
   @override
+  void didUpdateWidget(BlurIn old) {
+    super.didUpdateWidget(old);
+    if (widget.ready && !old.ready) _clear();
+  }
+
+  void _clear() {
+    _bail?.cancel();
+    if (mounted && !_c.isAnimating && _c.value == 0) _c.forward();
+  }
+
+  @override
   void dispose() {
-    _start?.cancel();
+    _bail?.cancel();
     _c.dispose();
     super.dispose();
   }
@@ -77,9 +96,9 @@ class _BlurInState extends State<BlurIn> with SingleTickerProviderStateMixin {
         return Opacity(
           opacity: 0.25 + 0.75 * t,
           child: ImageFiltered(
-            // `decal` keeps the blur from smearing the edges of the card
-            // outwards into its neighbours.
-            imageFilter: ui.ImageFilter.blur(sigmaX: sigma, sigmaY: sigma, tileMode: TileMode.decal),
+            // `clamp`, not `decal`: this covers the whole page, and decal
+            // would fade the screen's own edges into transparency.
+            imageFilter: ui.ImageFilter.blur(sigmaX: sigma, sigmaY: sigma),
             child: child,
           ),
         );
