@@ -212,12 +212,15 @@ class _ReorderShortcut extends ConsumerWidget {
                 Container(
                   width: 46,
                   height: 46,
+                  // White on the dark card, not the brand flame: the owner
+                  // asked for the circle and the chevron to read as one quiet
+                  // pair rather than an accent fighting the store's own name.
                   decoration: BoxDecoration(
-                    color: AppColors.flame.withValues(alpha: 0.16),
+                    color: Colors.white.withValues(alpha: 0.12),
                     shape: BoxShape.circle,
-                    border: Border.all(color: AppColors.flame.withValues(alpha: 0.45)),
+                    border: Border.all(color: Colors.white.withValues(alpha: 0.45)),
                   ),
-                  child: const Icon(Icons.refresh_rounded, color: AppColors.flame, size: 24),
+                  child: const Icon(Icons.refresh_rounded, color: Colors.white, size: 24),
                 ),
                 const SizedBox(width: 12),
                 Expanded(
@@ -252,7 +255,7 @@ class _ReorderShortcut extends ConsumerWidget {
                   ),
                 ),
                 const SizedBox(width: 8),
-                Icon(Icons.chevron_left_rounded, color: Colors.white.withValues(alpha: 0.7)),
+                const Icon(Icons.chevron_left_rounded, color: Colors.white),
               ],
             ),
           ),
