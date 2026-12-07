@@ -1,3 +1,5 @@
+import 'dart:io'; // TEMP-DIAG
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -12,6 +14,7 @@ import '../../menu/order_repository.dart';
 import '../../menu/reorder_action.dart';
 import '../../stores/data/store_repository.dart';
 import '../../stores/presentation/store_avatar.dart';
+import '../data/home_logo_memo.dart';
 import '../data/my_stores_repository.dart';
 import 'store_card.dart';
 
@@ -55,29 +58,18 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with SingleTickerProvid
   /// The logos are warmed into the image cache BEFORE the rows rise, so a row
   /// never comes up with its monogram and swaps to the logo a beat later —
   /// the flash the owner caught on video (a disk read lands 100–200 ms after
-  /// the row is up). Capped: a cold first-ever download cannot hold the list,
-  /// and past the cap the rows rise and that one logo may still swap once.
+  /// the row is up).
+  ///
+  /// Two passes. The first starts as soon as the screen exists, from the logo
+  /// URLs REMEMBERED from the last visit: on a cold start the cache's own
+  /// set-up (its index database) and the disk reads then happen during the
+  /// network wait for the store list, which is far longer. The second runs
+  /// when the list lands, for anything new, and is what the rise waits on —
+  /// capped, so a cold first-ever download cannot hold the list.
   static const _warmCap = Duration(milliseconds: 400);
   static const _warmCount = 8;
   Future<void>? _warm;
-
-  void _riseWhenLogosReady(List<MyStore> stores) {
-    if (_started || _warm != null) return;
-    final urls = [for (final store in stores.take(_warmCount)) ?logoUrlOf(store.logo)];
-    if (!AppImage.diskCacheEnabled || urls.isEmpty) {
-      _startRise();
-      return;
-    }
-    final dpr = MediaQuery.devicePixelRatioOf(context);
-    const slot = Size(StoreCard.iconSize, StoreCard.iconSize);
-    _warm = Future.wait<void>([
-      for (final url in urls)
-        precacheImage(
-          AppImage.providerFor(url, slot: slot, devicePixelRatio: dpr),
-          context,
-        ).catchError((Object _) {}), // a logo that fails to load must not hold the list
-    ]).timeout(_warmCap, onTimeout: () => <void>[]).whenComplete(_startRise);
-  }
+  bool _warmedRemembered = false;
 
   @override
   void dispose() {
@@ -86,13 +78,70 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with SingleTickerProvid
   }
 
   /// Fires once, after the frame in which the content first exists — so the
-  /// block paints at its start position for one frame, then rises.
+  /// rows paint at their start position for one frame, then rise.
   void _startRise() {
     if (_started) return;
     _started = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _c.forward();
     });
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_warmedRemembered) return;
+    _warmedRemembered = true;
+    _warmRemembered();
+  }
+
+  Future<void> _warmRemembered() async {
+    if (!AppImage.diskCacheEnabled) return;
+    final urls = await ref.read(homeLogoMemoProvider).recall();
+    if (!mounted || urls.isEmpty) return;
+    final t0 = DateTime.now(); // TEMP-DIAG
+    await Future.wait<void>([for (final url in urls.take(_warmCount)) _warmOne(url)]);
+    _diag(
+      'remembered ${urls.length} warmed in ${DateTime.now().difference(t0).inMilliseconds}ms',
+    ); // TEMP-DIAG
+  }
+
+  Future<void> _warmOne(String url) {
+    const slot = Size(StoreCard.iconSize, StoreCard.iconSize);
+    final dpr = MediaQuery.devicePixelRatioOf(context);
+    return precacheImage(
+      AppImage.providerFor(url, slot: slot, devicePixelRatio: dpr),
+      context,
+    ).catchError((Object _) {}); // a logo that fails to load must not hold the list
+  }
+
+  void _riseWhenLogosReady(List<MyStore> stores) {
+    if (_started || _warm != null) return;
+    final urls = [for (final store in stores.take(_warmCount)) ?logoUrlOf(store.logo)];
+    ref.read(homeLogoMemoProvider).remember(urls);
+    if (!AppImage.diskCacheEnabled || urls.isEmpty) {
+      _startRise();
+      return;
+    }
+    final t0 = DateTime.now(); // TEMP-DIAG
+    _warm = Future.wait<void>([for (final url in urls) _warmOne(url)])
+        .then(
+          (_) => _diag('list warm done in ${DateTime.now().difference(t0).inMilliseconds}ms'),
+        ) // TEMP-DIAG
+        .timeout(
+          _warmCap,
+          onTimeout: () => _diag('list warm TIMEOUT at ${DateTime.now().difference(t0).inMilliseconds}ms'),
+        ) // TEMP-DIAG
+        .whenComplete(_startRise);
+  }
+
+  // TEMP-DIAG: appends to a file in the app's tmp dir, pulled with devicectl.
+  static void _diag(String line) {
+    try {
+      File(
+        '${Directory.systemTemp.path}/warmdiag.txt',
+      ).writeAsStringSync('${DateTime.now().toIso8601String()} $line\n', mode: FileMode.append, flush: true);
+    } catch (_) {}
   }
 
   @override
