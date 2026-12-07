@@ -93,7 +93,9 @@ void main() {
 
   testWidgets('the reorder card and the label stay put; only the rows rise', (tester) async {
     const order = OrderResult(id: 7, reference: 'WSL-7', status: 'completed', total: 41, storeName: 'استروف');
-    await pumpHome(tester, container(reorder: Future.value(order)));
+    final c = container(reorder: Future.value(order));
+    await c.read(lastReorderableOrderProvider.future); // the words are known before the first frame
+    await pumpHome(tester, c);
     await tester.pump();
     await tester.pump();
 
@@ -134,40 +136,43 @@ void main() {
         reason: 'every row lands, however deep');
   });
 
-  testWidgets('the reorder card\'s frame is there at once; its words fade in, in place', (tester) async {
+  testWidgets('the reorder card\'s frame is there first; its words fade in place and push the list down', (tester) async {
     final reorder = Completer<OrderResult?>();
     await pumpHome(tester, container(reorder: reorder.future));
     await tester.pump();
     await tester.pump();
 
-    // The frame, before the query has answered.
+    // The frame, compact, before the query has answered.
     expect(find.text('كرّر آخر طلب'), findsOneWidget, reason: 'the card is on screen with its label');
     expect(find.byIcon(Icons.refresh_rounded), findsOneWidget);
-    final labelY = tester.getTopLeft(find.text('متاجري')).dy;
-    final fade = find.ancestor(of: find.byIcon(Icons.refresh_rounded), matching: find.byType(AnimatedOpacity));
-    expect(fade, findsNothing, reason: 'the frame itself never fades');
+    final labelBefore = tester.getTopLeft(find.text('متاجري')).dy;
+    final cardTop = tester.getTopLeft(find.text('كرّر آخر طلب')).dy;
 
     // The words land.
     reorder.complete(const OrderResult(id: 7, reference: 'WSL-7', status: 'completed', total: 41, storeName: 'استروف'));
     await tester.pump();
     await tester.pump();
     final nameAt = tester.getTopLeft(find.text('استروف')).dy;
-    AnimatedOpacity target() => tester.widget<AnimatedOpacity>(
-          find.ancestor(of: find.text('استروف'), matching: find.byType(AnimatedOpacity)),
+    Opacity nameOpacity() => tester.widget<Opacity>(
+          find.ancestor(of: find.text('استروف'), matching: find.byType(Opacity)).first,
         );
-    expect(target().opacity, 1, reason: 'the target is full; the transition is what is animated');
+    expect(nameOpacity().opacity, lessThan(0.2), reason: 'the words begin all but invisible');
 
-    await tester.pump(const Duration(milliseconds: 100));
-    final midOpacity = tester.widget<FadeTransition>(
-      find.ancestor(of: find.text('استروف'), matching: find.byType(FadeTransition)).first,
-    ).opacity.value;
-    expect(midOpacity, greaterThan(0.3), reason: 'about half way in at 100 ms, as the reference');
-    expect(midOpacity, lessThan(0.9));
-    expect(tester.getTopLeft(find.text('استروف')).dy, nameAt, reason: 'in place: no slide');
-    expect(tester.getTopLeft(find.text('متاجري')).dy, labelY, reason: 'the card did not grow, so nothing below moved');
+    await tester.pump(const Duration(milliseconds: 80));
+    final mid = nameOpacity().opacity;
+    expect(mid, greaterThan(0.2));
+    expect(mid, lessThan(0.8));
+    expect(tester.getTopLeft(find.text('استروف')).dy, nameAt, reason: 'the words fade where they stand: no slide');
+    expect(tester.getTopLeft(find.text('كرّر آخر طلب')).dy, cardTop, reason: 'the card grows from its top edge, which stays put');
+    final labelMid = tester.getTopLeft(find.text('متاجري')).dy;
+    expect(labelMid, greaterThan(labelBefore + 2), reason: 'what sits below is being pushed down');
 
     await tester.pumpAndSettle();
-    expect(tester.getTopLeft(find.text('متاجري')).dy, labelY);
+    final labelAfter = tester.getTopLeft(find.text('متاجري')).dy;
+    expect(labelAfter, greaterThan(labelMid), reason: 'and keeps going until the card fits its lines');
+    expect(labelAfter - labelBefore, inInclusiveRange(8, 20), reason: 'the push is the two lines\' height');
+    expect(find.ancestor(of: find.text('استروف'), matching: find.byType(Opacity)), findsNothing,
+        reason: 'landed: no opacity layer left behind');
   });
 
   testWidgets('a guest never sees the card, not even its frame', (tester) async {
