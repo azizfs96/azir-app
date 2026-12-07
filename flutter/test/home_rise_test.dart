@@ -14,10 +14,10 @@ import 'package:wasla/features/menu/order_repository.dart';
 /// ============================================================================
 /// THE HOME CONTENT RISES AS ONE BLOCK
 ///
-/// The owner's rule after two rejected entrances: nothing below the greeting
-/// may arrive on its own schedule. The reorder card, the label and every row
-/// ride one animation, the greeting stays put, and a later refresh does not
-/// replay it.
+/// The owner's rule after two rejected entrances: the entrance belongs to the
+/// store rows alone, all riding one animation so none arrives on its own
+/// schedule. The greeting, the reorder card and the label stay put, and a
+/// later refresh does not replay it.
 /// ============================================================================
 void main() {
   const storeName = 'سوق الملقا';
@@ -89,19 +89,23 @@ void main() {
     expect(find.ancestor(of: find.text(storeName), matching: find.byType(Opacity)), findsNothing);
   });
 
-  testWidgets('the label and the rows move in lockstep', (tester) async {
-    await pumpHome(tester, container());
+  testWidgets('the reorder card and the label stay put; only the rows rise', (tester) async {
+    const order = OrderResult(id: 7, reference: 'WSL-7', status: 'completed', total: 41, storeName: 'استروف');
+    await pumpHome(tester, container(reorder: Future.value(order)));
     await tester.pump();
     await tester.pump();
 
+    final cardStart = tester.getTopLeft(find.text('استروف')).dy;
     final labelStart = tester.getTopLeft(find.text('متاجري')).dy;
     final rowStart = tester.getTopLeft(find.text(storeName)).dy;
-    await tester.pump(const Duration(milliseconds: 150));
-    final labelMoved = labelStart - tester.getTopLeft(find.text('متاجري')).dy;
-    final rowMoved = rowStart - tester.getTopLeft(find.text(storeName)).dy;
+    expect(find.ancestor(of: find.text('استروف'), matching: find.byType(Opacity)), findsNothing,
+        reason: 'the card is drawn solid from the first frame');
 
-    expect(labelMoved, greaterThan(5));
-    expect(rowMoved, closeTo(labelMoved, 0.5), reason: 'one animation, one offset — no stagger');
+    await tester.pump(const Duration(milliseconds: 150));
+    expect(tester.getTopLeft(find.text('استروف')).dy, cardStart, reason: 'the reorder card is static');
+    expect(tester.getTopLeft(find.text('متاجري')).dy, labelStart, reason: 'so is the label');
+    expect(rowStart - tester.getTopLeft(find.text(storeName)).dy, greaterThan(5), reason: 'the rows are the entrance');
+    await tester.pumpAndSettle();
   });
 
   testWidgets('a refresh does not replay the entrance', (tester) async {

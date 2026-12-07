@@ -39,12 +39,11 @@ class HomeScreen extends ConsumerStatefulWidget {
 }
 
 class _HomeScreenState extends ConsumerState<HomeScreen> with SingleTickerProviderStateMixin {
-  /// The content's entrance. Everything below the greeting — the reorder
-  /// card, the "my stores" label and the list — rises 24 pt and fades in as
-  /// ONE block, driven by this single animation, so nothing arrives on its
-  /// own schedule (the owner's rule, after per-element entrances were
-  /// rejected twice). It runs once per visit: a refresh or an invalidation
-  /// later does not replay it.
+  /// The store list's entrance: the rows (and their dividers) rise 24 pt and
+  /// fade in as ONE block from this single animation, so no row arrives on
+  /// its own schedule (the owner's rule, after per-element entrances were
+  /// rejected twice). The greeting, the reorder card and the label stay put.
+  /// It runs once per visit: a refresh or an invalidation does not replay it.
   static const _riseDuration = Duration(milliseconds: 350);
   late final AnimationController _c = AnimationController(vsync: this, duration: _riseDuration);
   late final Animation<double> _rise = _c.drive(CurveTween(curve: Curves.easeOutCubic));
@@ -132,16 +131,16 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with SingleTickerProvid
                       // One-tap "reorder your last order" — shown only when there
                       // is a completed order to repeat (the highest-value shortcut
                       // in a food app). Silent for guests / first-time users.
-                      _Rise(animation: _rise, child: const _ReorderShortcut()),
-                      _Rise(
-                        animation: _rise,
-                        child: Text(
-                          s.myStores,
-                          style: const TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w600,
-                            color: AppColors.ink500,
-                          ),
+                      // Static, like the greeting: the entrance belongs to the
+                      // stores alone (the owner's call). Only the rows below
+                      // rise.
+                      const _ReorderShortcut(),
+                      Text(
+                        s.myStores,
+                        style: const TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.ink500,
                         ),
                       ),
                     ],
