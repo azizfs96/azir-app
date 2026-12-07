@@ -39,14 +39,14 @@ class HomeScreen extends ConsumerStatefulWidget {
 }
 
 class _HomeScreenState extends ConsumerState<HomeScreen> with SingleTickerProviderStateMixin {
-  /// The store list's entrance: the rows (and their dividers) rise 24 pt and
-  /// fade in as ONE block from this single animation, so no row arrives on
-  /// its own schedule (the owner's rule, after per-element entrances were
-  /// rejected twice). The greeting, the reorder card and the label stay put.
-  /// It runs once per visit: a refresh or an invalidation does not replay it.
-  static const _riseDuration = Duration(milliseconds: 350);
-  late final AnimationController _c = AnimationController(vsync: this, duration: _riseDuration);
-  late final Animation<double> _rise = _c.drive(CurveTween(curve: Curves.easeOutCubic));
+  /// The store list's entrance: a staggered list (the owner's call). Each row
+  /// rises 24 pt and fades in over 350 ms, starting 60 ms after the row above
+  /// it, all driven by this ONE controller so the cascade is a single motion
+  /// rather than N independent ones. The greeting, the reorder card and the
+  /// label stay put. It runs once per visit: a refresh or an invalidation
+  /// does not replay it.
+  late final AnimationController _c = AnimationController(vsync: this, duration: _Rise.total);
+  Animation<double> get _rise => _c;
   bool _started = false;
 
   @override
@@ -175,8 +175,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with SingleTickerProvid
                           itemCount: list.length,
                           // The dividers ride along too, or they would sit
                           // still while the cards rise past them.
-                          separatorBuilder: (_, _) => _Rise(
+                          separatorBuilder: (_, i) => _Rise(
                             animation: _rise,
+                            index: i,
                             child: const Divider(
                               height: 1,
                               thickness: 1,
@@ -186,6 +187,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with SingleTickerProvid
                           ),
                           itemBuilder: (context, i) => _Rise(
                             animation: _rise,
+                            index: i,
                             child: StoreCard(
                               store: list[i],
                               onTap: () => context.push('/s/${list[i].token}'),
@@ -329,28 +331,48 @@ class _ReorderShortcut extends ConsumerWidget {
   }
 }
 
-/// One piece of the home content, riding the screen's shared entrance.
+/// One row of the store list, riding the screen's shared entrance.
 ///
-/// Translate + fade from a single animation, so every wrapped piece moves in
-/// lockstep. Hands the child back untouched once it has landed (no Opacity
-/// layer for the rest of the screen's life) and under reduce-motion.
+/// Translate + fade over this row's own window of the one controller: row
+/// [index] opens [stagger] later than the row above, up to [maxStagger] rows
+/// deep so a long list has a bounded run and rows that scroll in later are
+/// simply there. Hands the child back untouched once it has landed (no
+/// Opacity layer for the rest of the screen's life) and under reduce-motion.
 class _Rise extends StatelessWidget {
-  const _Rise({required this.animation, required this.child});
+  const _Rise({required this.animation, required this.child, this.index = 0});
 
   final Animation<double> animation;
   final Widget child;
+  final int index;
 
-  /// How far below its resting place the content starts.
+  /// How far below its resting place a row starts.
   static const double travel = 24;
+
+  /// One row's own rise.
+  static const perRow = Duration(milliseconds: 350);
+
+  /// The gap between one row starting and the next.
+  static const stagger = Duration(milliseconds: 60);
+
+  /// Rows deeper than this share the last window.
+  static const maxStagger = 7;
+
+  /// The whole cascade, which is what the controller runs over.
+  static final total = perRow + stagger * maxStagger;
 
   @override
   Widget build(BuildContext context) {
     if (AppMotion.reduced(context)) return child;
+    final start = (stagger * index.clamp(0, maxStagger)).inMilliseconds / total.inMilliseconds;
+    final end = start + perRow.inMilliseconds / total.inMilliseconds;
+    // `drive`, not `CurvedAnimation`: this build runs on every list rebuild,
+    // and a CurvedAnimation would leave a status listener behind each time.
+    final own = animation.drive(CurveTween(curve: Interval(start, end, curve: Curves.easeOutCubic)));
     return AnimatedBuilder(
       animation: animation,
       child: child,
       builder: (context, child) {
-        final t = animation.value;
+        final t = own.value;
         if (t >= 1) return child!;
         return Opacity(
           opacity: t,

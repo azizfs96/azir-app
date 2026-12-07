@@ -14,10 +14,10 @@ import 'package:wasla/features/menu/order_repository.dart';
 /// ============================================================================
 /// THE HOME CONTENT RISES AS ONE BLOCK
 ///
-/// The owner's rule after two rejected entrances: the entrance belongs to the
-/// store rows alone, all riding one animation so none arrives on its own
-/// schedule. The greeting, the reorder card and the label stay put, and a
-/// later refresh does not replay it.
+/// The entrance belongs to the store rows alone, as a staggered list: each
+/// row follows the one above by 60 ms, all from ONE controller. The greeting,
+/// the reorder card and the label stay put, and a later refresh does not
+/// replay it.
 /// ============================================================================
 void main() {
   const storeName = 'سوق الملقا';
@@ -106,6 +106,30 @@ void main() {
     expect(tester.getTopLeft(find.text('متاجري')).dy, labelStart, reason: 'so is the label');
     expect(rowStart - tester.getTopLeft(find.text(storeName)).dy, greaterThan(5), reason: 'the rows are the entrance');
     await tester.pumpAndSettle();
+  });
+
+  testWidgets('the rows arrive one after another, from one motion', (tester) async {
+    final c = container(stores: Future.value([
+      const MyStore(token: 'A', name: 'الأول'),
+      const MyStore(token: 'B', name: 'الثاني'),
+      const MyStore(token: 'C', name: 'الثالث'),
+    ]));
+    await pumpHome(tester, c);
+    await tester.pump();
+    await tester.pump();
+
+    final s0 = tester.getTopLeft(find.text('الأول')).dy;
+    final s2 = tester.getTopLeft(find.text('الثالث')).dy;
+    await tester.pump(const Duration(milliseconds: 150));
+    final moved0 = s0 - tester.getTopLeft(find.text('الأول')).dy;
+    final moved2 = s2 - tester.getTopLeft(find.text('الثالث')).dy;
+
+    expect(moved0, greaterThan(10), reason: 'the first row is well on its way');
+    expect(moved2, lessThan(moved0 - 3), reason: 'the third row started later and is behind it');
+
+    await tester.pumpAndSettle();
+    expect(find.ancestor(of: find.text('الثالث'), matching: find.byType(Opacity)), findsNothing,
+        reason: 'every row lands, however deep');
   });
 
   testWidgets('a refresh does not replay the entrance', (tester) async {
