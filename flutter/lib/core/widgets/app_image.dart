@@ -47,13 +47,41 @@ class AppImage extends StatelessWidget {
   /// Widget tests have no disk and no platform channels for the cache
   /// manager; they fall back to the plain network image (which fails fast
   /// into [error] under the test HTTP overrides, exactly as before).
-  static final bool _useDiskCache = !kIsWeb && !Platform.environment.containsKey('FLUTTER_TEST');
+  static final bool diskCacheEnabled = !kIsWeb && !Platform.environment.containsKey('FLUTTER_TEST');
+
+  /// The decode size an [AppImage] uses for a slot of these bounds: the slot
+  /// in device pixels with a little headroom for `cover` crops, capped, and
+  /// only the longer side (the other follows the aspect ratio). Unbounded
+  /// slots decode fully. One function, so [providerFor] cannot drift from
+  /// what [build] does.
+  static ({int? width, int? height}) decodeSize({
+    required double maxWidth,
+    required double maxHeight,
+    required double devicePixelRatio,
+  }) {
+    final w = maxWidth.isFinite ? _cap(maxWidth * devicePixelRatio * 1.15) : null;
+    final h = maxHeight.isFinite ? _cap(maxHeight * devicePixelRatio * 1.15) : null;
+    final target = w != null && h != null ? (w >= h ? w : null) : w;
+    final targetH = w != null && h != null && h > w ? h : null;
+    return (width: target, height: targetH);
+  }
+
+  /// The exact provider — and so the exact image-cache key — that an
+  /// [AppImage] sitting in a [slot] of this size will resolve. For warming a
+  /// photo with [precacheImage] before its widget is built, so it paints on
+  /// the widget's first frame instead of a beat after. Built the way
+  /// CachedNetworkImage builds its own: a ResizeImage over the network
+  /// provider, keyed on the URL and the decode size.
+  static ImageProvider providerFor(String url, {required Size slot, required double devicePixelRatio}) {
+    final d = decodeSize(maxWidth: slot.width, maxHeight: slot.height, devicePixelRatio: devicePixelRatio);
+    return ResizeImage.resizeIfNeeded(d.width, d.height, CachedNetworkImageProvider(url));
+  }
 
   @override
   Widget build(BuildContext context) {
     final bg = placeholderColor ?? AppColors.ink100;
-    final fallback = error ??
-        const Center(child: Icon(Icons.restaurant_rounded, size: 28, color: AppColors.ink300));
+    final fallback =
+        error ?? const Center(child: Icon(Icons.restaurant_rounded, size: 28, color: AppColors.ink300));
 
     final u = url;
     if (u == null || u.isEmpty) return _fill(bg, fallback);
@@ -62,13 +90,15 @@ class AppImage extends StatelessWidget {
       builder: (context, constraints) {
         // Decode no larger than the slot needs (in device pixels), with a
         // little headroom for `cover` crops. Unbounded slots decode fully.
-        final dpr = MediaQuery.devicePixelRatioOf(context);
-        final w = constraints.maxWidth.isFinite ? _cap(constraints.maxWidth * dpr * 1.15) : null;
-        final h = constraints.maxHeight.isFinite ? _cap(constraints.maxHeight * dpr * 1.15) : null;
-        final target = w != null && h != null ? (w >= h ? w : null) : w;
-        final targetH = w != null && h != null && h > w ? h : null;
+        final d = decodeSize(
+          maxWidth: constraints.maxWidth,
+          maxHeight: constraints.maxHeight,
+          devicePixelRatio: MediaQuery.devicePixelRatioOf(context),
+        );
+        final target = d.width;
+        final targetH = d.height;
 
-        if (!_useDiskCache) {
+        if (!diskCacheEnabled) {
           return Image.network(
             u,
             fit: fit,
@@ -100,24 +130,22 @@ class AppImage extends StatelessWidget {
               ? null
               // Directional alignment (centerEnd) needs the text direction, which
               // CachedNetworkImage's own Image does not resolve.
-              : (context, provider) => Image(image: provider, fit: fit, alignment: alignment, gaplessPlayback: true),
+              : (context, provider) =>
+                    Image(image: provider, fit: fit, alignment: alignment, gaplessPlayback: true),
         );
       },
     );
   }
 
   Widget _fade(BuildContext context, Widget child) => AnimatedSwitcher(
-        duration: AppMotion.dur(context, AppMotion.base),
-        switchInCurve: Curves.easeOut,
-        // Tight constraints for the fading children: with the default loose
-        // Stack an async-loaded image sizes to its own aspect ratio inside
-        // the slot and `BoxFit.cover` never fills it (letterboxing).
-        layoutBuilder: (current, previous) => Stack(
-          fit: StackFit.expand,
-          children: [...previous, ?current],
-        ),
-        child: child,
-      );
+    duration: AppMotion.dur(context, AppMotion.base),
+    switchInCurve: Curves.easeOut,
+    // Tight constraints for the fading children: with the default loose
+    // Stack an async-loaded image sizes to its own aspect ratio inside
+    // the slot and `BoxFit.cover` never fills it (letterboxing).
+    layoutBuilder: (current, previous) => Stack(fit: StackFit.expand, children: [...previous, ?current]),
+    child: child,
+  );
 
   /// The widest a decode may be, in device pixels. A full-bleed cover on a
   /// large phone asks for ~1700 px once the `cover` headroom is added, and a
@@ -127,6 +155,5 @@ class AppImage extends StatelessWidget {
 
   static int _cap(double px) => px < _maxDecode ? px.round() : _maxDecode;
 
-  Widget _fill(Color bg, Widget? child) =>
-      Container(color: bg, alignment: Alignment.center, child: child);
+  Widget _fill(Color bg, Widget? child) => Container(color: bg, alignment: Alignment.center, child: child);
 }

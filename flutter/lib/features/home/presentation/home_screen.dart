@@ -6,10 +6,12 @@ import '../../../core/haptics.dart';
 import '../../../core/location/location_onboarding.dart';
 import '../../../core/localization/strings.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/widgets/app_image.dart';
 import '../../auth/data/auth_repository.dart';
 import '../../menu/order_repository.dart';
 import '../../menu/reorder_action.dart';
 import '../../stores/data/store_repository.dart';
+import '../../stores/presentation/store_avatar.dart';
 import '../data/my_stores_repository.dart';
 import 'store_card.dart';
 
@@ -50,6 +52,33 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with SingleTickerProvid
   Animation<double> get _rise => _c;
   bool _started = false;
 
+  /// The logos are warmed into the image cache BEFORE the rows rise, so a row
+  /// never comes up with its monogram and swaps to the logo a beat later —
+  /// the flash the owner caught on video (a disk read lands 100–200 ms after
+  /// the row is up). Capped: a cold first-ever download cannot hold the list,
+  /// and past the cap the rows rise and that one logo may still swap once.
+  static const _warmCap = Duration(milliseconds: 400);
+  static const _warmCount = 8;
+  Future<void>? _warm;
+
+  void _riseWhenLogosReady(List<MyStore> stores) {
+    if (_started || _warm != null) return;
+    final urls = [for (final store in stores.take(_warmCount)) ?logoUrlOf(store.logo)];
+    if (!AppImage.diskCacheEnabled || urls.isEmpty) {
+      _startRise();
+      return;
+    }
+    final dpr = MediaQuery.devicePixelRatioOf(context);
+    const slot = Size(StoreCard.iconSize, StoreCard.iconSize);
+    _warm = Future.wait<void>([
+      for (final url in urls)
+        precacheImage(
+          AppImage.providerFor(url, slot: slot, devicePixelRatio: dpr),
+          context,
+        ).catchError((Object _) {}), // a logo that fails to load must not hold the list
+    ]).timeout(_warmCap, onTimeout: () => <void>[]).whenComplete(_startRise);
+  }
+
   @override
   void dispose() {
     _c.dispose();
@@ -75,7 +104,14 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with SingleTickerProvid
     // and felt as a delay within minutes: that query reads the sign-in state
     // first and then fetches two order lists, so it lands well after the
     // stores. If the card arrives late it simply appears, as it always did.
-    if (!stores.isLoading) _startRise();
+    if (!stores.isLoading) {
+      final list = stores.value;
+      if (list == null) {
+        _startRise();
+      } else {
+        _riseWhenLogosReady(list);
+      }
+    }
 
     /*
      * Warm every visible storefront as soon as the list lands. Without

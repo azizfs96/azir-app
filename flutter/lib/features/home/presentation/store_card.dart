@@ -27,7 +27,7 @@ class StoreCard extends ConsumerWidget {
   final VoidCallback onRemove;
 
   /// iOS app-icon proportions.
-  static const _iconSize = 72.0;
+  static const iconSize = 72.0;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -52,7 +52,7 @@ class StoreCard extends ConsumerWidget {
                     name: store.name,
                     logoPath: store.logo,
                     brandColor: store.brandColor,
-                    size: _iconSize,
+                    size: iconSize,
                   ),
                   const SizedBox(width: 16),
                   Expanded(
@@ -100,7 +100,10 @@ class StoreCard extends ConsumerWidget {
                               Text(
                                 formatDistance(s, km),
                                 style: const TextStyle(
-                                    fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.ink500),
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w600,
+                                  color: AppColors.ink500,
+                                ),
                               ),
                             ],
                           ),
