@@ -136,41 +136,49 @@ void main() {
         reason: 'every row lands, however deep');
   });
 
-  testWidgets('the reorder card\'s frame is there first; its words fade in place and push the list down', (tester) async {
+  testWidgets('the reorder card is fixed from the first frame; its words fade in, the items line settles down', (tester) async {
     final reorder = Completer<OrderResult?>();
     await pumpHome(tester, container(reorder: reorder.future));
     await tester.pump();
     await tester.pump();
 
-    // The frame, compact, before the query has answered.
+    // The frame, at its full size, before the query has answered.
     expect(find.text('كرّر آخر طلب'), findsOneWidget, reason: 'the card is on screen with its label');
     expect(find.byIcon(Icons.refresh_rounded), findsOneWidget);
-    final labelBefore = tester.getTopLeft(find.text('متاجري')).dy;
-    final cardTop = tester.getTopLeft(find.text('كرّر آخر طلب')).dy;
+    final labelBefore = tester.getTopLeft(find.text('كرّر آخر طلب')).dy;
+    final listBefore = tester.getTopLeft(find.text('متاجري')).dy;
 
     // The words land.
-    reorder.complete(const OrderResult(id: 7, reference: 'WSL-7', status: 'completed', total: 41, storeName: 'استروف'));
+    reorder.complete(const OrderResult(
+      id: 7,
+      reference: 'WSL-7',
+      status: 'completed',
+      total: 41,
+      storeName: 'استروف',
+      items: [OrderLineResult(name: 'كابتشينو', quantity: 1, lineTotal: 18)],
+    ));
     await tester.pump();
     await tester.pump();
     final nameAt = tester.getTopLeft(find.text('استروف')).dy;
-    Opacity nameOpacity() => tester.widget<Opacity>(
-          find.ancestor(of: find.text('استروف'), matching: find.byType(Opacity)).first,
+    final itemsStart = tester.getTopLeft(find.text('كابتشينو')).dy;
+    Opacity opacityOf(String s) => tester.widget<Opacity>(
+          find.ancestor(of: find.text(s), matching: find.byType(Opacity)).first,
         );
-    expect(nameOpacity().opacity, lessThan(0.2), reason: 'the words begin all but invisible');
+    expect(opacityOf('استروف').opacity, lessThan(0.2), reason: 'the words begin all but invisible');
 
     await tester.pump(const Duration(milliseconds: 80));
-    final mid = nameOpacity().opacity;
+    final mid = opacityOf('استروف').opacity;
     expect(mid, greaterThan(0.2));
     expect(mid, lessThan(0.8));
-    expect(tester.getTopLeft(find.text('استروف')).dy, nameAt, reason: 'the words fade where they stand: no slide');
-    expect(tester.getTopLeft(find.text('كرّر آخر طلب')).dy, cardTop, reason: 'the card grows from its top edge, which stays put');
-    final labelMid = tester.getTopLeft(find.text('متاجري')).dy;
-    expect(labelMid, greaterThan(labelBefore + 2), reason: 'what sits below is being pushed down');
+    expect(tester.getTopLeft(find.text('استروف')).dy, nameAt, reason: 'the name fades where it stands: no slide');
+    final itemsMid = tester.getTopLeft(find.text('كابتشينو')).dy;
+    expect(itemsMid, greaterThan(itemsStart + 3), reason: 'the items line is settling downward');
+    expect(tester.getTopLeft(find.text('كرّر آخر طلب')).dy, labelBefore, reason: 'the label never moves');
+    expect(tester.getTopLeft(find.text('متاجري')).dy, listBefore, reason: 'the card never changes size');
 
     await tester.pumpAndSettle();
-    final labelAfter = tester.getTopLeft(find.text('متاجري')).dy;
-    expect(labelAfter, greaterThan(labelMid), reason: 'and keeps going until the card fits its lines');
-    expect(labelAfter - labelBefore, inInclusiveRange(8, 20), reason: 'the push is the two lines\' height');
+    expect(tester.getTopLeft(find.text('كابتشينو')).dy - itemsStart, closeTo(14, 1), reason: 'it settled 14 pt, into its place');
+    expect(tester.getTopLeft(find.text('متاجري')).dy, listBefore);
     expect(find.ancestor(of: find.text('استروف'), matching: find.byType(Opacity)), findsNothing,
         reason: 'landed: no opacity layer left behind');
   });

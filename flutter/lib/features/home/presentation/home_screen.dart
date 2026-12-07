@@ -245,34 +245,53 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with SingleTickerProvid
 /// A prominent, dark "reorder your last order" card that stands out from the
 /// white store list. One tap rebuilds the cart and opens it.
 ///
-/// The FRAME is there first and the CONTENT arrives: the card is on screen
-/// from the first frame for a signed-in customer, compact, with its label,
-/// its button and its chevron. When the query lands the store name and the
-/// order's items appear the way the owner's reference (Hudhud) brings in an
-/// address line, measured frame by frame: the new text fades in AT ITS FINAL
-/// PLACE, directly under the title, and never slides; what moves is what
-/// sits below it, pushed down 14 px as the block grows to make room — about
-/// 43% of the way after 80 ms, 79% after 180, resting at ~380 (ease-out).
-/// The fade is slower than the push, still filling in at 350 ms.
+/// The FRAME is fixed and the CONTENT arrives: the card is on screen from
+/// the first frame for a signed-in customer, at its full and final size,
+/// with its label, its button and its chevron, and two empty lines holding
+/// their height. When the query lands the words appear the way the owner's
+/// reference (Hudhud) brings in an address line, measured frame by frame:
+/// the card never changes size; the new text fades in AT ITS FINAL PLACE
+/// and never slides; and the line adjacent to it settles 14 px downward
+/// into its own place (43% of the way after 80 ms, 79% after 180, resting
+/// at ~380 — ease-out), the fade a touch slower than the settle.
 ///
-/// Here the two lines are the block, so the card itself grows (13 pt, the
-/// difference between a label-only row and three lines) and the list below
-/// is what gets pushed. Before this the whole card arrived with its data,
-/// sometimes a beat after the store list.
+/// Mapped onto this card: the store name is the new line (fade, in place)
+/// and the order's items are the adjacent line (fade, settling down 14 pt).
+/// Before this the whole card arrived with its data, sometimes a beat after
+/// the store list.
 ///
 /// Guests have nothing to reorder and never see it; a signed-in customer
 /// with no orders loses it once that is known.
-class _ReorderShortcut extends ConsumerWidget {
+class _ReorderShortcut extends ConsumerStatefulWidget {
   const _ReorderShortcut();
 
-  /// The push: the card growing to fit the new lines.
-  static const _grow = Duration(milliseconds: 400);
+  @override
+  ConsumerState<_ReorderShortcut> createState() => _ReorderShortcutState();
+}
 
-  /// The fade of the lines themselves, a touch longer than the push.
+class _ReorderShortcutState extends ConsumerState<_ReorderShortcut> {
+  /// Whether the words were already known when the card was first built. If
+  /// so (returning to home with the query cached) they are simply drawn: the
+  /// arrival is only animated when it actually happens after the frame.
+  /// Read in initState, not lazily: a `late` field would first be touched
+  /// when the words exist, and so always say they were known.
+  bool _knownAtMount = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _knownAtMount = ref.read(lastReorderableOrderProvider).value != null;
+  }
+
+  /// The adjacent line's settle, and how far it travels.
+  static const _settle = Duration(milliseconds: 400);
+  static const double _settleBy = 14;
+
+  /// The fade of the words, a touch longer than the settle.
   static const _reveal = Duration(milliseconds: 450);
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final s = Strings.of(context);
     // The sign-in state is a stored-preferences read, so the very first
     // build does not know it yet. Assume signed in: that keeps the frame on
@@ -287,122 +306,131 @@ class _ReorderShortcut extends ConsumerWidget {
     final names = order?.items.map((l) => l.name).toList() ?? const <String>[];
     final itemsLine = names.take(2).join('، ') + (names.length > 2 ? '…' : '');
 
-    // The growth IS the motion: from the top edge down, so the label and the
-    // button stay where they are and the list below is what gets pushed.
+    // Fixed size from the first frame: the two lines hold their height while
+    // empty, so nothing about the card — or the list under it — ever moves.
     return !show
         ? const SizedBox.shrink()
         : Padding(
             padding: const EdgeInsets.only(bottom: AppSpacing.lg),
-            child: AnimatedSize(
-              duration: AppMotion.dur(context, _grow),
-              curve: Curves.easeOutCubic,
-              alignment: Alignment.topCenter,
-              child: Material(
-                color: AppColors.ink900,
-                borderRadius: BorderRadius.circular(20),
-                clipBehavior: Clip.antiAlias,
-                child: InkWell(
-                  onTap: order == null
-                      ? null
-                      : () {
-                          AppHaptics.tick();
-                          reorderAndOpenCart(context, ref, order, s);
-                        },
-                  child: Padding(
-                    padding: const EdgeInsets.all(14),
-                    child: Row(
-                      children: [
-                        Container(
-                          width: 46,
-                          height: 46,
-                          // White on the dark card, not the brand flame: the owner
-                          // asked for the circle and the chevron to read as one quiet
-                          // pair rather than an accent fighting the store's own name.
-                          decoration: BoxDecoration(
-                            color: Colors.white.withValues(alpha: 0.12),
-                            shape: BoxShape.circle,
-                            border: Border.all(color: Colors.white.withValues(alpha: 0.45)),
-                          ),
-                          child: const Icon(Icons.refresh_rounded, color: Colors.white, size: 24),
+            child: Material(
+              color: AppColors.ink900,
+              borderRadius: BorderRadius.circular(20),
+              clipBehavior: Clip.antiAlias,
+              child: InkWell(
+                onTap: order == null
+                    ? null
+                    : () {
+                        AppHaptics.tick();
+                        reorderAndOpenCart(context, ref, order, s);
+                      },
+                child: Padding(
+                  padding: const EdgeInsets.all(14),
+                  child: Row(
+                    children: [
+                      Container(
+                        width: 46,
+                        height: 46,
+                        // White on the dark card, not the brand flame: the owner
+                        // asked for the circle and the chevron to read as one quiet
+                        // pair rather than an accent fighting the store's own name.
+                        decoration: BoxDecoration(
+                          color: Colors.white.withValues(alpha: 0.12),
+                          shape: BoxShape.circle,
+                          border: Border.all(color: Colors.white.withValues(alpha: 0.45)),
                         ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                s.reorderLast,
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w600,
-                                  color: Colors.white.withValues(alpha: 0.6),
-                                ),
+                        child: const Icon(Icons.refresh_rounded, color: Colors.white, size: 24),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              s.reorderLast,
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                                color: Colors.white.withValues(alpha: 0.6),
                               ),
-                              // The lines exist only once there are words: their
-                              // arrival is what makes the card grow.
-                              if (order != null) ...[
-                                const SizedBox(height: 2),
-                                _Reveal(
-                                  duration: AppMotion.dur(context, _reveal),
-                                  child: Text(
-                                    order.storeName ?? '',
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
-                                      fontSize: 15.5,
-                                      fontWeight: FontWeight.w700,
-                                      color: Colors.white,
-                                    ),
-                                  ),
-                                ),
-                                if (itemsLine.isNotEmpty) ...[
-                                  const SizedBox(height: 2),
-                                  _Reveal(
-                                    duration: AppMotion.dur(context, _reveal),
-                                    child: Text(
-                                      itemsLine,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                        fontSize: 12.5,
-                                        color: Colors.white.withValues(alpha: 0.55),
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ],
-                            ],
-                          ),
+                            ),
+                            const SizedBox(height: 2),
+                            // The new line: fades in where it will stay.
+                            _slot(
+                              order == null ? null : (order.storeName ?? ''),
+                              const TextStyle(
+                                fontSize: 15.5,
+                                fontWeight: FontWeight.w700,
+                                color: Colors.white,
+                              ),
+                              context,
+                            ),
+                            const SizedBox(height: 2),
+                            // The adjacent line: fades in while settling down.
+                            _slot(
+                              order == null ? null : itemsLine,
+                              TextStyle(fontSize: 12.5, color: Colors.white.withValues(alpha: 0.55)),
+                              context,
+                              settleBy: _settleBy,
+                            ),
+                          ],
                         ),
-                        const SizedBox(width: 8),
-                        const Icon(Icons.chevron_left_rounded, color: Colors.white),
-                      ],
-                    ),
+                      ),
+                      const SizedBox(width: 8),
+                      const Icon(Icons.chevron_left_rounded, color: Colors.white),
+                    ],
                   ),
                 ),
               ),
             ),
           );
   }
+
+  /// One text line of the card. Empty (but full height) until there are
+  /// words, then the words arrive once.
+  Widget _slot(String? words, TextStyle style, BuildContext context, {double settleBy = 0}) {
+    final text = Text(words ?? ' ', maxLines: 1, overflow: TextOverflow.ellipsis, style: style);
+    if (words == null || _knownAtMount) return text;
+    return _Reveal(
+      fade: AppMotion.dur(context, _reveal),
+      settle: AppMotion.dur(context, _settle),
+      settleBy: settleBy,
+      child: text,
+    );
+  }
 }
 
 /// A line of text that has just arrived: fades in where it stands, once, on
-/// mount — it never moves, the layout around it does. Sharp and layer-free
-/// after that; a later rebuild does not replay it.
+/// mount, and — when asked to — settles down from [settleBy] above into its
+/// place. The layout never changes; only the paint does. Sharp and
+/// layer-free after it lands; a later rebuild does not replay it.
 class _Reveal extends StatelessWidget {
-  const _Reveal({required this.duration, required this.child});
+  const _Reveal({required this.fade, required this.settle, required this.child, this.settleBy = 0});
 
-  final Duration duration;
+  final Duration fade;
+  final Duration settle;
+  final double settleBy;
   final Widget child;
 
   @override
-  Widget build(BuildContext context) => TweenAnimationBuilder<double>(
-    tween: Tween(begin: 0, end: 1),
-    duration: duration,
-    curve: Curves.easeOut,
-    child: child,
-    builder: (context, t, child) => t >= 1 ? child! : Opacity(opacity: t, child: child),
-  );
+  Widget build(BuildContext context) {
+    final run = fade > settle ? fade : settle;
+    if (run == Duration.zero) return child;
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0, end: 1),
+      duration: run,
+      child: child,
+      builder: (context, t, child) {
+        if (t >= 1) return child!;
+        final ms = t * run.inMilliseconds;
+        final opacity = Curves.easeOut.transform((ms / fade.inMilliseconds).clamp(0.0, 1.0));
+        final settled = Curves.easeOutCubic.transform((ms / settle.inMilliseconds).clamp(0.0, 1.0));
+        return Opacity(
+          opacity: opacity,
+          child: Transform.translate(offset: Offset(0, -settleBy * (1 - settled)), child: child),
+        );
+      },
+    );
+  }
 }
 
 /// One row of the store list, riding the screen's shared entrance.
