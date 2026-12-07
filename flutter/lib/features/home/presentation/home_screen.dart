@@ -70,12 +70,12 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with SingleTickerProvid
   Widget build(BuildContext context) {
     final s = Strings.of(context);
     final stores = ref.watch(myStoresProvider);
-    // The reorder card has its own query. Hold the entrance until BOTH it and
-    // the store list have settled, so they rise together instead of the card
-    // popping in a beat after the list. Only the loading flag is watched:
-    // the card's data is the card's own business.
-    final reorderLoading = ref.watch(lastReorderableOrderProvider.select((av) => av.isLoading));
-    if (!stores.isLoading && !reorderLoading) _startRise();
+    // The entrance starts the moment the store list lands — and only on the
+    // store list. Gating it on the reorder card's query as well was tried
+    // and felt as a delay within minutes: that query reads the sign-in state
+    // first and then fetches two order lists, so it lands well after the
+    // stores. If the card arrives late it simply appears, as it always did.
+    if (!stores.isLoading) _startRise();
 
     /*
      * Warm every visible storefront as soon as the list lands. Without

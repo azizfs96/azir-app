@@ -117,25 +117,21 @@ void main() {
     expect(find.ancestor(of: find.text(storeName), matching: find.byType(Opacity)), findsNothing);
   });
 
-  testWidgets('the entrance waits for the reorder card so they rise together', (tester) async {
+  testWidgets('the entrance does not wait for the reorder card', (tester) async {
+    // The reorder query lands well after the stores (sign-in check, then two
+    // order lists from a far server). Holding the list for it read as a
+    // delay the moment it shipped, so the list rises on its own data.
     final reorder = Completer<OrderResult?>();
     await pumpHome(tester, container(reorder: reorder.future));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 200));
-
-    // Stores are here, the reorder query is not: nothing has moved yet.
-    final held = tester.getTopLeft(find.text(storeName)).dy;
-    final heldOpacity = find.ancestor(of: find.text(storeName), matching: find.byType(Opacity));
-    expect(tester.widget<Opacity>(heldOpacity.first).opacity, 0, reason: 'held at the start, not landed');
-    await tester.pump(const Duration(milliseconds: 200));
-    expect(tester.getTopLeft(find.text(storeName)).dy, held, reason: 'held until both have settled');
-
-    reorder.complete(null);
-    await tester.pump(); // the query lands, the screen rebuilds, the start is scheduled
+    await tester.pump(); // the stores land
     await tester.pump(); // the controller starts
-    await tester.pump(); // the ticker's first tick (elapsed zero)
+
+    final start = tester.getTopLeft(find.text(storeName)).dy;
     await tester.pump(const Duration(milliseconds: 150));
-    expect(tester.getTopLeft(find.text(storeName)).dy, lessThan(held), reason: 'now it rises');
+    expect(tester.getTopLeft(find.text(storeName)).dy, lessThan(start), reason: 'rising while the reorder query is still pending');
+
+    await tester.pumpAndSettle();
+    reorder.complete(null);
     await tester.pumpAndSettle();
   });
 
