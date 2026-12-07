@@ -6,6 +6,7 @@ import '../../../core/haptics.dart';
 import '../../../core/location/location_onboarding.dart';
 import '../../../core/localization/strings.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../auth/data/auth_repository.dart';
 import '../../menu/order_repository.dart';
 import '../../menu/reorder_action.dart';
 import '../../stores/data/store_repository.dart';
@@ -242,92 +243,131 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with SingleTickerProvid
 }
 
 /// A prominent, dark "reorder your last order" card that stands out from the
-/// white store list. One tap rebuilds the cart and opens it. Renders nothing
-/// unless there is a completed order to repeat.
+/// white store list. One tap rebuilds the cart and opens it.
+///
+/// The FRAME is static and the CONTENT is fetched: the card is on screen from
+/// the first frame for a signed-in customer, with its label, its button and
+/// its chevron, and the store name and the order's items fade in once the
+/// query lands — the way the owner's reference (Hudhud) brings in a distance
+/// line: into space the card already holds, in place, no slide and no
+/// growth, half visible at ~100 ms and resting at ~380 ms. Before this the
+/// whole card arrived with its data, sometimes a beat after the store list.
+///
+/// Guests have nothing to reorder and never see it; a signed-in customer
+/// with no orders loses it once that is known.
 class _ReorderShortcut extends ConsumerWidget {
   const _ReorderShortcut();
+
+  static const _reveal = Duration(milliseconds: 380);
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final s = Strings.of(context);
-    final order = ref.watch(lastReorderableOrderProvider).value;
-    if (order == null) return const SizedBox.shrink();
+    // The sign-in state is a stored-preferences read, so the very first
+    // build does not know it yet. Assume signed in: that keeps the frame on
+    // screen from the first frame for the customers who have orders (the
+    // common case), instead of it appearing a frame later and shoving the
+    // list down. A guest loses the frame one frame later, before any words.
+    final signedIn = ref.watch(isSignedInProvider).value ?? true;
+    final query = ref.watch(lastReorderableOrderProvider);
+    final order = query.value;
+    final show = signedIn && (order != null || query.isLoading);
 
-    final names = order.items.map((l) => l.name).toList();
+    final names = order?.items.map((l) => l.name).toList() ?? const <String>[];
     final itemsLine = names.take(2).join('، ') + (names.length > 2 ? '…' : '');
 
-    return Padding(
-      padding: const EdgeInsets.only(bottom: AppSpacing.lg),
-      child: Material(
-        color: AppColors.ink900,
-        borderRadius: BorderRadius.circular(20),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: () {
-            AppHaptics.tick();
-            reorderAndOpenCart(context, ref, order, s);
-          },
-          child: Padding(
-            padding: const EdgeInsets.all(14),
-            child: Row(
-              children: [
-                Container(
-                  width: 46,
-                  height: 46,
-                  // White on the dark card, not the brand flame: the owner
-                  // asked for the circle and the chevron to read as one quiet
-                  // pair rather than an accent fighting the store's own name.
-                  decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: 0.12),
-                    shape: BoxShape.circle,
-                    border: Border.all(color: Colors.white.withValues(alpha: 0.45)),
-                  ),
-                  child: const Icon(Icons.refresh_rounded, color: Colors.white, size: 24),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+    // No size animation around the frame: the common path has no size change
+    // at all (the frame is there, the words fade in), and the rare collapse
+    // for a customer with nothing to reorder is better instant than slow.
+    return !show
+        ? const SizedBox.shrink()
+        : Padding(
+            padding: const EdgeInsets.only(bottom: AppSpacing.lg),
+            child: Material(
+              color: AppColors.ink900,
+              borderRadius: BorderRadius.circular(20),
+              clipBehavior: Clip.antiAlias,
+              child: InkWell(
+                onTap: order == null
+                    ? null
+                    : () {
+                        AppHaptics.tick();
+                        reorderAndOpenCart(context, ref, order, s);
+                      },
+                child: Padding(
+                  padding: const EdgeInsets.all(14),
+                  child: Row(
                     children: [
-                      Text(
-                        s.reorderLast,
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                          color: Colors.white.withValues(alpha: 0.6),
+                      Container(
+                        width: 46,
+                        height: 46,
+                        // White on the dark card, not the brand flame: the owner
+                        // asked for the circle and the chevron to read as one quiet
+                        // pair rather than an accent fighting the store's own name.
+                        decoration: BoxDecoration(
+                          color: Colors.white.withValues(alpha: 0.12),
+                          shape: BoxShape.circle,
+                          border: Border.all(color: Colors.white.withValues(alpha: 0.45)),
+                        ),
+                        child: const Icon(Icons.refresh_rounded, color: Colors.white, size: 24),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              s.reorderLast,
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                                color: Colors.white.withValues(alpha: 0.6),
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            // The two lines hold their height while empty, so
+                            // the card does not grow when the words arrive.
+                            AnimatedOpacity(
+                              opacity: order == null ? 0 : 1,
+                              duration: AppMotion.dur(context, _reveal),
+                              curve: Curves.easeOut,
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    order?.storeName ?? ' ',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      fontSize: 15.5,
+                                      fontWeight: FontWeight.w700,
+                                      color: Colors.white,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    itemsLine.isEmpty ? ' ' : itemsLine,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: 12.5,
+                                      color: Colors.white.withValues(alpha: 0.55),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
                         ),
                       ),
-                      const SizedBox(height: 2),
-                      Text(
-                        order.storeName ?? '',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontSize: 15.5,
-                          fontWeight: FontWeight.w700,
-                          color: Colors.white,
-                        ),
-                      ),
-                      if (itemsLine.isNotEmpty) ...[
-                        const SizedBox(height: 2),
-                        Text(
-                          itemsLine,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(fontSize: 12.5, color: Colors.white.withValues(alpha: 0.55)),
-                        ),
-                      ],
+                      const SizedBox(width: 8),
+                      const Icon(Icons.chevron_left_rounded, color: Colors.white),
                     ],
                   ),
                 ),
-                const SizedBox(width: 8),
-                const Icon(Icons.chevron_left_rounded, color: Colors.white),
-              ],
+              ),
             ),
-          ),
-        ),
-      ),
-    );
+          );
   }
 }
 

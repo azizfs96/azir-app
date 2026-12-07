@@ -5,6 +5,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:wasla/core/localization/strings.dart';
+import 'package:wasla/features/auth/data/auth_repository.dart';
 import 'package:wasla/core/location/device_location.dart';
 import 'package:wasla/core/location/location_onboarding.dart';
 import 'package:wasla/features/home/data/my_stores_repository.dart';
@@ -40,10 +41,11 @@ void main() {
   ProviderContainer container({
     Future<List<MyStore>>? stores,
     Future<OrderResult?>? reorder,
-    bool reduceMotion = false,
+    bool signedIn = true,
   }) {
     LaunchLocationGate.ranThisSession = true; // no location prompt in a test
     final c = ProviderContainer(overrides: [
+      isSignedInProvider.overrideWith((ref) async => signedIn),
       myStoresProvider.overrideWith((ref) => stores ?? Future.value([const MyStore(token: 'MKT', name: storeName)])),
       lastReorderableOrderProvider.overrideWith((ref) => reorder ?? Future.value(null)),
       deviceLocationProvider.overrideWith((ref) => Stream.value(null)),
@@ -130,6 +132,48 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.ancestor(of: find.text('الثالث'), matching: find.byType(Opacity)), findsNothing,
         reason: 'every row lands, however deep');
+  });
+
+  testWidgets('the reorder card\'s frame is there at once; its words fade in, in place', (tester) async {
+    final reorder = Completer<OrderResult?>();
+    await pumpHome(tester, container(reorder: reorder.future));
+    await tester.pump();
+    await tester.pump();
+
+    // The frame, before the query has answered.
+    expect(find.text('كرّر آخر طلب'), findsOneWidget, reason: 'the card is on screen with its label');
+    expect(find.byIcon(Icons.refresh_rounded), findsOneWidget);
+    final labelY = tester.getTopLeft(find.text('متاجري')).dy;
+    final fade = find.ancestor(of: find.byIcon(Icons.refresh_rounded), matching: find.byType(AnimatedOpacity));
+    expect(fade, findsNothing, reason: 'the frame itself never fades');
+
+    // The words land.
+    reorder.complete(const OrderResult(id: 7, reference: 'WSL-7', status: 'completed', total: 41, storeName: 'استروف'));
+    await tester.pump();
+    await tester.pump();
+    final nameAt = tester.getTopLeft(find.text('استروف')).dy;
+    AnimatedOpacity target() => tester.widget<AnimatedOpacity>(
+          find.ancestor(of: find.text('استروف'), matching: find.byType(AnimatedOpacity)),
+        );
+    expect(target().opacity, 1, reason: 'the target is full; the transition is what is animated');
+
+    await tester.pump(const Duration(milliseconds: 100));
+    final midOpacity = tester.widget<FadeTransition>(
+      find.ancestor(of: find.text('استروف'), matching: find.byType(FadeTransition)).first,
+    ).opacity.value;
+    expect(midOpacity, greaterThan(0.3), reason: 'about half way in at 100 ms, as the reference');
+    expect(midOpacity, lessThan(0.9));
+    expect(tester.getTopLeft(find.text('استروف')).dy, nameAt, reason: 'in place: no slide');
+    expect(tester.getTopLeft(find.text('متاجري')).dy, labelY, reason: 'the card did not grow, so nothing below moved');
+
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(find.text('متاجري')).dy, labelY);
+  });
+
+  testWidgets('a guest never sees the card, not even its frame', (tester) async {
+    await pumpHome(tester, container(signedIn: false));
+    await tester.pumpAndSettle();
+    expect(find.text('كرّر آخر طلب'), findsNothing);
   });
 
   testWidgets('a refresh does not replay the entrance', (tester) async {
