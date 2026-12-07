@@ -29,15 +29,53 @@ import 'store_card.dart';
 /// The customer sees only stores they personally added by scanning a QR.
 /// "The customer should not feel that Wasla is a marketplace."
 /// ============================================================================
-class HomeScreen extends ConsumerWidget {
+class HomeScreen extends ConsumerStatefulWidget {
   const HomeScreen({super.key, this.customerName});
 
   final String? customerName;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends ConsumerState<HomeScreen> with SingleTickerProviderStateMixin {
+  /// The content's entrance. Everything below the greeting — the reorder
+  /// card, the "my stores" label and the list — rises 24 pt and fades in as
+  /// ONE block, driven by this single animation, so nothing arrives on its
+  /// own schedule (the owner's rule, after per-element entrances were
+  /// rejected twice). It runs once per visit: a refresh or an invalidation
+  /// later does not replay it.
+  static const _riseDuration = Duration(milliseconds: 350);
+  late final AnimationController _c = AnimationController(vsync: this, duration: _riseDuration);
+  late final Animation<double> _rise = _c.drive(CurveTween(curve: Curves.easeOutCubic));
+  bool _started = false;
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  /// Fires once, after the frame in which the content first exists — so the
+  /// block paints at its start position for one frame, then rises.
+  void _startRise() {
+    if (_started) return;
+    _started = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _c.forward();
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final s = Strings.of(context);
     final stores = ref.watch(myStoresProvider);
+    // The reorder card has its own query. Hold the entrance until BOTH it and
+    // the store list have settled, so they rise together instead of the card
+    // popping in a beat after the list. Only the loading flag is watched:
+    // the card's data is the card's own business.
+    final reorderLoading = ref.watch(lastReorderableOrderProvider.select((av) => av.isLoading));
+    if (!stores.isLoading && !reorderLoading) _startRise();
 
     /*
      * Warm every visible storefront as soon as the list lands. Without
@@ -69,7 +107,7 @@ class HomeScreen extends ConsumerWidget {
                         children: [
                           Expanded(
                             child: Text(
-                              s.greeting(customerName),
+                              s.greeting(widget.customerName),
                               style: const TextStyle(
                                 fontSize: 22,
                                 fontWeight: FontWeight.w600,
@@ -78,29 +116,32 @@ class HomeScreen extends ConsumerWidget {
                             ),
                           ),
                           _HomeIcon(
-                              icon: Icons.notifications_none_rounded,
-                              onTap: () => context.push('/notifications')),
+                            icon: Icons.notifications_none_rounded,
+                            onTap: () => context.push('/notifications'),
+                          ),
+                          const SizedBox(width: 10),
+                          _HomeIcon(icon: Icons.receipt_long_rounded, onTap: () => context.push('/orders')),
                           const SizedBox(width: 10),
                           _HomeIcon(
-                              icon: Icons.receipt_long_rounded,
-                              onTap: () => context.push('/orders')),
-                          const SizedBox(width: 10),
-                          _HomeIcon(
-                              icon: Icons.person_outline_rounded,
-                              onTap: () => context.push('/profile')),
+                            icon: Icons.person_outline_rounded,
+                            onTap: () => context.push('/profile'),
+                          ),
                         ],
                       ),
                       const SizedBox(height: AppSpacing.lg),
                       // One-tap "reorder your last order" — shown only when there
                       // is a completed order to repeat (the highest-value shortcut
                       // in a food app). Silent for guests / first-time users.
-                      const _ReorderShortcut(),
-                      Text(
-                        s.myStores,
-                        style: const TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w600,
-                          color: AppColors.ink500,
+                      _Rise(animation: _rise, child: const _ReorderShortcut()),
+                      _Rise(
+                        animation: _rise,
+                        child: Text(
+                          s.myStores,
+                          style: const TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.ink500,
+                          ),
                         ),
                       ),
                     ],
@@ -112,36 +153,56 @@ class HomeScreen extends ConsumerWidget {
                   child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
                 ),
                 error: (error, _) => SliverFillRemaining(
-                  child: _ErrorState(
-                    message: s.error,
-                    onRetry: () => ref.invalidate(myStoresProvider),
-                    retryLabel: s.retry,
+                  child: _Rise(
+                    animation: _rise,
+                    child: _ErrorState(
+                      message: s.error,
+                      onRetry: () => ref.invalidate(myStoresProvider),
+                      retryLabel: s.retry,
+                    ),
                   ),
                 ),
                 data: (list) => list.isEmpty
-                    ? SliverFillRemaining(hasScrollBody: false, child: _EmptyStores(s: s))
+                    ? SliverFillRemaining(
+                        hasScrollBody: false,
+                        child: _Rise(
+                          animation: _rise,
+                          child: _EmptyStores(s: s),
+                        ),
+                      )
                     : SliverPadding(
                         padding: const EdgeInsets.fromLTRB(20, 4, 20, 120),
                         sliver: SliverList.separated(
                           itemCount: list.length,
-                          separatorBuilder: (_, _) => const Divider(
-                            height: 1,
-                            thickness: 1,
-                            indent: 88, // clears the icon, App Store-style
-                            color: AppColors.ink100,
+                          // The dividers ride along too, or they would sit
+                          // still while the cards rise past them.
+                          separatorBuilder: (_, _) => _Rise(
+                            animation: _rise,
+                            child: const Divider(
+                              height: 1,
+                              thickness: 1,
+                              indent: 88, // clears the icon, App Store-style
+                              color: AppColors.ink100,
+                            ),
                           ),
-                          itemBuilder: (context, i) => StoreCard(
-                            store: list[i],
-                            onTap: () => context.push('/s/${list[i].token}'),
-                            onRemove: () async {
-                              await ref.read(myStoresRepositoryProvider).hide(list[i].token);
-                              ref.invalidate(myStoresProvider);
-                              if (context.mounted) {
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  SnackBar(content: Text(s.storeRemoved), behavior: SnackBarBehavior.floating),
-                                );
-                              }
-                            },
+                          itemBuilder: (context, i) => _Rise(
+                            animation: _rise,
+                            child: StoreCard(
+                              store: list[i],
+                              onTap: () => context.push('/s/${list[i].token}'),
+                              onRemove: () async {
+                                await ref.read(myStoresRepositoryProvider).hide(list[i].token);
+                                ref.invalidate(myStoresProvider);
+                                if (context.mounted) {
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    SnackBar(
+                                      content: Text(s.storeRemoved),
+                                      behavior: SnackBarBehavior.floating,
+                                    ),
+                                  );
+                                }
+                              },
+                            ),
                           ),
                         ),
                       ),
@@ -230,9 +291,10 @@ class _ReorderShortcut extends ConsumerWidget {
                       Text(
                         s.reorderLast,
                         style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                            color: Colors.white.withValues(alpha: 0.6)),
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: Colors.white.withValues(alpha: 0.6),
+                        ),
                       ),
                       const SizedBox(height: 2),
                       Text(
@@ -240,7 +302,10 @@ class _ReorderShortcut extends ConsumerWidget {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
-                            fontSize: 15.5, fontWeight: FontWeight.w700, color: Colors.white),
+                          fontSize: 15.5,
+                          fontWeight: FontWeight.w700,
+                          color: Colors.white,
+                        ),
                       ),
                       if (itemsLine.isNotEmpty) ...[
                         const SizedBox(height: 2),
@@ -261,6 +326,38 @@ class _ReorderShortcut extends ConsumerWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// One piece of the home content, riding the screen's shared entrance.
+///
+/// Translate + fade from a single animation, so every wrapped piece moves in
+/// lockstep. Hands the child back untouched once it has landed (no Opacity
+/// layer for the rest of the screen's life) and under reduce-motion.
+class _Rise extends StatelessWidget {
+  const _Rise({required this.animation, required this.child});
+
+  final Animation<double> animation;
+  final Widget child;
+
+  /// How far below its resting place the content starts.
+  static const double travel = 24;
+
+  @override
+  Widget build(BuildContext context) {
+    if (AppMotion.reduced(context)) return child;
+    return AnimatedBuilder(
+      animation: animation,
+      child: child,
+      builder: (context, child) {
+        final t = animation.value;
+        if (t >= 1) return child!;
+        return Opacity(
+          opacity: t,
+          child: Transform.translate(offset: Offset(0, travel * (1 - t)), child: child),
+        );
+      },
     );
   }
 }
@@ -303,11 +400,7 @@ class _EmptyStores extends StatelessWidget {
           const SizedBox(height: 16),
           Text(
             s.noStoresTitle,
-            style: const TextStyle(
-              fontSize: 16,
-              fontWeight: FontWeight.w600,
-              color: AppColors.ink900,
-            ),
+            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: AppColors.ink900),
           ),
           const SizedBox(height: 8),
           Text(
