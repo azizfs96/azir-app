@@ -1,5 +1,3 @@
-import 'dart:io'; // TEMP-DIAG
-
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -55,10 +53,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with SingleTickerProvid
   Animation<double> get _rise => _c;
   bool _started = false;
 
-  /// The logos are warmed into the image cache BEFORE the rows rise, so a row
-  /// never comes up with its monogram and swaps to the logo a beat later —
-  /// the flash the owner caught on video (a disk read lands 100–200 ms after
-  /// the row is up).
+  /// The logos are warmed into the image cache BEFORE the rows are built, so
+  /// a row never comes up with its monogram and swaps to the logo a beat
+  /// later — the flash the owner caught on video.
   ///
   /// Two passes. The first starts as soon as the screen exists, from the logo
   /// URLs REMEMBERED from the last visit: on a cold start the cache's own
@@ -70,6 +67,14 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with SingleTickerProvid
   static const _warmCount = 8;
   Future<void>? _warm;
   bool _warmedRemembered = false;
+
+  /// True once the list's logos are in memory (or the cap passed). The rows
+  /// are not built before this: a row built earlier starts loading its own
+  /// logo at the same moment the warm does, and paints its monogram first —
+  /// the very flash the warm exists to prevent. Measured on the owner's
+  /// phone: a cold warm takes ~50 ms, a remembered one ~70 ms, so the hold
+  /// is a few frames, not a wait.
+  bool _logosReady = false;
 
   @override
   void dispose() {
@@ -99,11 +104,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with SingleTickerProvid
     if (!AppImage.diskCacheEnabled) return;
     final urls = await ref.read(homeLogoMemoProvider).recall();
     if (!mounted || urls.isEmpty) return;
-    final t0 = DateTime.now(); // TEMP-DIAG
     await Future.wait<void>([for (final url in urls.take(_warmCount)) _warmOne(url)]);
-    _diag(
-      'remembered ${urls.length} warmed in ${DateTime.now().difference(t0).inMilliseconds}ms',
-    ); // TEMP-DIAG
   }
 
   Future<void> _warmOne(String url) {
@@ -123,25 +124,13 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with SingleTickerProvid
       _startRise();
       return;
     }
-    final t0 = DateTime.now(); // TEMP-DIAG
     _warm = Future.wait<void>([for (final url in urls) _warmOne(url)])
-        .then(
-          (_) => _diag('list warm done in ${DateTime.now().difference(t0).inMilliseconds}ms'),
-        ) // TEMP-DIAG
-        .timeout(
-          _warmCap,
-          onTimeout: () => _diag('list warm TIMEOUT at ${DateTime.now().difference(t0).inMilliseconds}ms'),
-        ) // TEMP-DIAG
-        .whenComplete(_startRise);
-  }
-
-  // TEMP-DIAG: appends to a file in the app's tmp dir, pulled with devicectl.
-  static void _diag(String line) {
-    try {
-      File(
-        '${Directory.systemTemp.path}/warmdiag.txt',
-      ).writeAsStringSync('${DateTime.now().toIso8601String()} $line\n', mode: FileMode.append, flush: true);
-    } catch (_) {}
+        .timeout(_warmCap, onTimeout: () => <void>[])
+        .whenComplete(() {
+          if (!mounted) return;
+          setState(() => _logosReady = true);
+          _startRise();
+        });
   }
 
   @override
@@ -247,7 +236,13 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with SingleTickerProvid
                     ),
                   ),
                 ),
-                data: (list) => list.isEmpty
+                data: (list) => _warm != null && !_logosReady
+                    // Logos still decoding (a few frames): keep the spinner
+                    // rather than build rows that would race their own logos.
+                    ? const SliverFillRemaining(
+                        child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
+                      )
+                    : list.isEmpty
                     ? SliverFillRemaining(
                         hasScrollBody: false,
                         child: _Rise(
